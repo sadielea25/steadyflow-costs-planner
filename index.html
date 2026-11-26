@@ -1,0 +1,3851 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SteadyFlow — Costs &amp; Priority Planner</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    :root {
+      --background: #f7f6f3;
+      --content: #f7f6f3;
+      --card: #ffffff;
+      --sidebar: #f2f0ec;
+      --border: #e4e1da;
+      --card-border: #eae7e0;
+      --foreground: #1e293b;
+      --muted-foreground: #64748b;
+      --placeholder: #94a3b8;
+      --primary: #0f766e;
+      --primary-foreground: #ffffff;
+      --secondary: #efede8;
+      --secondary-foreground: #334155;
+      --accent: #e0f2fe;
+      --link: #0f766e;
+      --success: #15803d;
+      --warning: #b45309;
+      --error: #b91c1c;
+      --chart-1: #0284c7;
+      --chart-5: #7c3aed;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --background: #121518;
+        --content: #121518;
+        --card: #1a1f24;
+        --sidebar: #161a1e;
+        --border: #2a3139;
+        --card-border: #242a31;
+        --foreground: #f1f5f9;
+        --muted-foreground: #94a3b8;
+        --placeholder: #64748b;
+        --primary: #2dd4bf;
+        --primary-foreground: #0f172a;
+        --secondary: #222830;
+        --secondary-foreground: #cbd5e1;
+        --accent: #1e293b;
+        --link: #2dd4bf;
+        --success: #4ade80;
+        --warning: #fbbf24;
+        --error: #f87171;
+        --chart-1: #38bdf8;
+        --chart-5: #a78bfa;
+      }
+    }
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Gentle semantic badges that adapt to both Light & Dark theme tokens */
+    .badge-need {
+      background-color: color-mix(in srgb, var(--success) 14%, transparent);
+      color: var(--success);
+      border: 1px solid color-mix(in srgb, var(--success) 28%, transparent);
+    }
+
+    .badge-want {
+      background-color: color-mix(in srgb, var(--warning) 14%, transparent);
+      color: var(--warning);
+      border: 1px solid color-mix(in srgb, var(--warning) 28%, transparent);
+    }
+
+    .badge-ideal {
+      background-color: color-mix(in srgb, var(--primary) 14%, transparent);
+      color: var(--primary);
+      border: 1px solid color-mix(in srgb, var(--primary) 28%, transparent);
+    }
+
+    .badge-luxury {
+      background-color: color-mix(in srgb, var(--chart-5, var(--accent)) 16%, transparent);
+      color: var(--foreground);
+      border: 1px solid color-mix(in srgb, var(--chart-5, var(--border)) 35%, transparent);
+    }
+
+    .badge-biz {
+      background-color: color-mix(in srgb, var(--chart-1, var(--primary)) 14%, transparent);
+      color: var(--foreground);
+      border: 1px solid color-mix(in srgb, var(--chart-1, var(--border)) 28%, transparent);
+    }
+
+    .badge-personal {
+      background-color: var(--secondary);
+      color: var(--secondary-foreground);
+      border: 1px solid var(--border);
+    }
+
+    .badge-soon {
+      background-color: color-mix(in srgb, var(--warning) 16%, transparent);
+      color: var(--warning);
+      border: 1px solid color-mix(in srgb, var(--warning) 30%, transparent);
+    }
+
+    .surface-muted {
+      background-color: color-mix(in srgb, var(--secondary) 65%, transparent);
+    }
+
+    .drop-target-active {
+      outline: 2px dashed var(--primary);
+      outline-offset: 2px;
+      background-color: color-mix(in srgb, var(--primary) 8%, transparent);
+    }
+
+    .dragging-card {
+      opacity: 0.45;
+      transform: scale(0.99);
+    }
+
+    /* Subtle scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: var(--border);
+      border-radius: 9999px;
+    }
+
+    /* Modal backdrop */
+    .modal-backdrop {
+      background-color: rgba(0, 0, 0, 0.52);
+      backdrop-filter: blur(2px);
+    }
+
+    input, select, textarea {
+      background-color: var(--background);
+      color: var(--foreground);
+      border: 1px solid var(--border);
+    }
+    input::placeholder, textarea::placeholder {
+      color: var(--placeholder, var(--muted-foreground));
+    }
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 20%, transparent);
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0 min-h-screen">
+  <div id="app" class="max-w-5xl mx-auto px-4 sm:px-6 py-5 sm:py-7 space-y-6">
+    <!-- Top Header -->
+    <header class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between pb-4 border-b border-[var(--border)]">
+      <div class="space-y-1">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] flex items-center justify-center shrink-0" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>
+            </svg>
+          </div>
+          <h1 class="text-lg font-semibold tracking-tight text-[var(--foreground)]">SteadyFlow</h1>
+          <span id="storage-pill" class="text-xs px-2 py-0.5 rounded-full bg-[var(--secondary)] text-[var(--muted-foreground)] border border-[var(--border)]"></span>
+        </div>
+        <p class="text-xs text-[var(--muted-foreground)]">Calm business &amp; personal outgoings, tiers, cards, and purchase priorities.</p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- Currency Picker -->
+        <label class="sr-only" for="currency-select">Currency</label>
+        <select id="currency-select" class="text-xs rounded-lg px-2.5 py-2 font-medium cursor-pointer" title="Currency">
+          <option value="£">£ GBP</option>
+          <option value="$">$ USD</option>
+          <option value="€">€ EUR</option>
+        </select>
+
+        <!-- Cards & Payment Methods Button -->
+        <button id="btn-open-cards" type="button" class="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-2 rounded-lg bg-[var(--card)] border border-[var(--border)] hover:bg-[var(--secondary)] transition-colors cursor-pointer">
+          <span id="icon-cards"></span>
+          <span>Cards &amp; Pay</span>
+          <span id="cards-count-badge" class="px-1.5 py-0.5 rounded-md bg-[var(--secondary)] text-[var(--muted-foreground)] tabular-nums">0</span>
+        </button>
+
+        <!-- Backup / Reset Button -->
+        <button id="btn-open-backup" type="button" class="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-2 rounded-lg bg-[var(--card)] border border-[var(--border)] hover:bg-[var(--secondary)] transition-colors cursor-pointer">
+          <span id="icon-backup"></span>
+          <span>Backup</span>
+        </button>
+
+        <!-- API & AI Hook Button -->
+        <button id="btn-open-api" type="button" class="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-2 rounded-lg bg-[var(--card)] border border-[var(--border)] hover:bg-[var(--secondary)] transition-colors cursor-pointer">
+          <span id="icon-api"></span>
+          <span>API &amp; AI</span>
+          <span id="api-status-dot" class="w-2 h-2 rounded-full bg-[var(--muted-foreground)] opacity-40"></span>
+        </button>
+
+        <!-- Primary Add CTA -->
+        <button id="btn-primary-add" type="button" class="inline-flex items-center gap-1.5 text-xs font-semibold px-3.5 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition-opacity cursor-pointer">
+          <span id="icon-plus"></span>
+          <span id="primary-add-label">Add Outgoing</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Space Switcher (2 Clear Modes for Low Cognitive Load) -->
+    <nav class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3" aria-label="Primary sections">
+      <div class="inline-flex p-1 rounded-xl bg-[var(--card)] border border-[var(--border)] w-full sm:w-auto">
+        <button id="tab-outgoings" type="button" class="flex-1 sm:flex-initial text-xs font-medium px-4 py-2 rounded-lg transition-colors cursor-pointer">
+          Monthly Outgoings
+        </button>
+        <button id="tab-investments" type="button" class="flex-1 sm:flex-initial text-xs font-medium px-4 py-2 rounded-lg transition-colors cursor-pointer">
+          Investment &amp; Buy List
+        </button>
+      </div>
+
+      <!-- Quick Scope Switcher (All / Personal / Business) -->
+      <div id="scope-switcher" class="inline-flex p-1 rounded-xl bg-[var(--card)] border border-[var(--border)] w-full sm:w-auto">
+        <!-- Rendered dynamically depending on active tab -->
+      </div>
+    </nav>
+
+    <!-- Dynamic Workspace Area -->
+    <main id="main-content" class="space-y-5"></main>
+  </div>
+
+  <!-- Modal / Drawer Container -->
+  <div id="modal-root" class="fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-5 modal-backdrop" role="dialog" aria-modal="true">
+    <div id="modal-panel" class="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-2xl p-5 sm:p-6 space-y-5">
+      <!-- Populated dynamically -->
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-4 right-4 z-50 hidden px-3.5 py-2.5 rounded-xl bg-[var(--card)] border border-[var(--border)] shadow-lg text-xs font-medium text-[var(--foreground)]"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // Inline SVG Icons (zero external CDN requests)
+      // =========================================================================
+      const svg = (paths, size = 15) =>
+        `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+
+      const ICONS = {
+        plus: svg('<path d="M12 5v14M5 12h14"/>'),
+        card: svg('<rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/>'),
+        backup: svg('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>'),
+        check: svg('<polyline points="20 6 9 17 4 12"/>'),
+        chevronDown: svg('<polyline points="6 9 12 15 18 9"/>'),
+        chevronUp: svg('<polyline points="18 15 12 9 6 15"/>'),
+        edit: svg('<path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>'),
+        trash: svg('<polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>'),
+        grip: svg('<circle cx="9" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="18" r="1"/>'),
+        arrowUp: svg('<line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/>', 14),
+        arrowDown: svg('<line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/>', 14),
+        external: svg('<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>', 14),
+        key: svg('<path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/>', 14),
+        copy: svg('<rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>', 13),
+        eye: svg('<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>', 14),
+        eyeOff: svg('<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>', 14),
+        fileText: svg('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>', 14),
+        image: svg('<rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/>', 18),
+        x: svg('<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>', 16),
+        repeat: svg('<polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>', 13),
+        hand: svg('<path d="M18 11V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v0"/><path d="M14 10V4a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/>', 13),
+        shoppingBag: svg('<path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/>', 18),
+        upload: svg('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>', 15),
+        shield: svg('<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>', 14),
+        layers: svg('<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>', 14),
+        plug: svg('<path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/>', 15),
+        sparkles: svg('<path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/>', 14),
+        send: svg('<line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>', 14)
+      };
+
+      // =========================================================================
+      // Safe Escaping, Formatting & Helper Utilities
+      // =========================================================================
+      const esc = (str) => {
+        if (str === null || str === undefined) return '';
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      };
+
+      const uid = () =>
+        'id_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+
+      const safeUrl = (raw) => {
+        if (!raw) return '';
+        const trimmed = String(raw).trim();
+        if (!trimmed) return '';
+        if (/^https?:\/\//i.test(trimmed)) return trimmed;
+        if (/^[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/.test(trimmed)) return 'https://' + trimmed;
+        return '';
+      };
+
+      const detectStoreLabel = (url) => {
+        if (!url) return '';
+        try {
+          const host = new URL(safeUrl(url)).hostname.replace(/^www\./, '');
+          if (host.includes('amazon.')) return 'Amazon';
+          if (host.includes('apple.')) return 'Apple';
+          if (host.includes('ebay.')) return 'eBay';
+          const parts = host.split('.');
+          return parts[0] ? parts[0].charAt(0).toUpperCase() + parts[0].slice(1) : host;
+        } catch {
+          return '';
+        }
+      };
+
+      const ordinal = (n) => {
+        const num = parseInt(n, 10);
+        if (!num || num < 1 || num > 31) return '1st';
+        const mod100 = num % 100;
+        if (mod100 >= 11 && mod100 <= 13) return num + 'th';
+        switch (num % 10) {
+          case 1: return num + 'st';
+          case 2: return num + 'nd';
+          case 3: return num + 'rd';
+          default: return num + 'th';
+        }
+      };
+
+      const toMonthly = (amount, cycle) => {
+        const val = Number(amount) || 0;
+        switch (cycle) {
+          case 'yearly': return val / 12;
+          case 'quarterly': return val / 3;
+          case 'weekly': return (val * 52) / 12;
+          default: return val;
+        }
+      };
+
+      const cycleShort = (cycle) => {
+        switch (cycle) {
+          case 'yearly': return '/yr';
+          case 'quarterly': return '/qtr';
+          case 'weekly': return '/wk';
+          default: return '/mo';
+        }
+      };
+
+      const formatMoney = (amount, currency = state.currency) => {
+        const val = Number(amount) || 0;
+        return currency + val.toLocaleString('en-GB', {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2
+        });
+      };
+
+      const currentMonthKey = () => {
+        const d = new Date();
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      };
+
+      const daysUntilBilling = (billingDay, cycle) => {
+        if (cycle !== 'monthly') return null;
+        const day = parseInt(billingDay, 10);
+        if (!day || day < 1 || day > 31) return null;
+        const now = new Date();
+        const today = now.getDate();
+        const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+        const targetThisMonth = Math.min(day, daysInMonth);
+        if (targetThisMonth >= today) {
+          return targetThisMonth - today;
+        }
+        const daysInNextMonth = new Date(now.getFullYear(), now.getMonth() + 2, 0).getDate();
+        const targetNextMonth = Math.min(day, daysInNextMonth);
+        return (daysInMonth - today) + targetNextMonth;
+      };
+
+      // =========================================================================
+      // Resilient Persistence Layer (localStorage + IndexedDB + safe memory fallback)
+      // =========================================================================
+      const STORAGE_KEY = 'steadyflow_planner_v1';
+      const IDB_NAME = 'steadyflow_files_v1';
+      const IDB_STORE = 'quotes';
+      const memoryFileStore = new Map();
+      let storageMode = 'local'; // 'local' | 'session'
+
+      const testLocalStorage = () => {
+        try {
+          const probe = '__sf_probe__';
+          window.localStorage.setItem(probe, '1');
+          window.localStorage.removeItem(probe);
+          return true;
+        } catch {
+          return false;
+        }
+      };
+
+      const hasLocalStorage = testLocalStorage();
+
+      const openQuotesDB = () =>
+        new Promise((resolve, reject) => {
+          if (typeof indexedDB === 'undefined') {
+            reject(new Error('No IndexedDB'));
+            return;
+          }
+          try {
+            const req = indexedDB.open(IDB_NAME, 1);
+            req.onupgradeneeded = () => {
+              const db = req.result;
+              if (!db.objectStoreNames.contains(IDB_STORE)) {
+                db.createObjectStore(IDB_STORE);
+              }
+            };
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error);
+          } catch (err) {
+            reject(err);
+          }
+        });
+
+      const saveQuoteFile = async (fileId, fileObj) => {
+        memoryFileStore.set(fileId, fileObj);
+        try {
+          const db = await openQuotesDB();
+          await new Promise((res, rej) => {
+            const tx = db.transaction(IDB_STORE, 'readwrite');
+            tx.objectStore(IDB_STORE).put(fileObj, fileId);
+            tx.oncomplete = () => res();
+            tx.onerror = () => rej(tx.error);
+          });
+        } catch {
+          // Keep in memoryFileStore cleanly
+        }
+      };
+
+      const loadQuoteFile = async (fileId) => {
+        if (!fileId) return null;
+        if (memoryFileStore.has(fileId)) return memoryFileStore.get(fileId);
+        try {
+          const db = await openQuotesDB();
+          const res = await new Promise((resolve, reject) => {
+            const tx = db.transaction(IDB_STORE, 'readonly');
+            const req = tx.objectStore(IDB_STORE).get(fileId);
+            req.onsuccess = () => resolve(req.result || null);
+            req.onerror = () => reject(req.error);
+          });
+          if (res) memoryFileStore.set(fileId, res);
+          return res;
+        } catch {
+          return null;
+        }
+      };
+
+      const deleteQuoteFile = async (fileId) => {
+        if (!fileId) return;
+        memoryFileStore.delete(fileId);
+        try {
+          const db = await openQuotesDB();
+          await new Promise((res) => {
+            const tx = db.transaction(IDB_STORE, 'readwrite');
+            tx.objectStore(IDB_STORE).delete(fileId);
+            tx.oncomplete = () => res();
+            tx.onerror = () => res();
+          });
+        } catch {
+          // Ignore
+        }
+      };
+
+      // Sample custom quote HTML/SVG content for the starter demo item
+      const SAMPLE_QUOTE_ID = 'quote_sample_desk_01';
+      const buildSampleQuoteFile = () => {
+        const quoteText = [
+          'OAK & FRAME WORKSPACES LTD — CUSTOM QUOTE',
+          'Quote Reference: #OF-2026-884',
+          'Issued: 18 Nov 2026   |   Valid Until: 18 Dec 2026',
+          '--------------------------------------------------------',
+          '1x Solid Oak Standing Frame (140x70cm)         £465.00',
+          '1x Ergonomic Mesh Task Chair (Lumbar Pro)      £320.00',
+          '1x Under-Desk Cable Tray & Monitor Arm          £55.00',
+          '--------------------------------------------------------',
+          'Subtotal (ex VAT):                             £840.00',
+          'Delivery & Assembly:                          Included',
+          'Payment Terms: Bank Transfer / Business Card on order'
+        ].join('\n');
+        return {
+          name: 'Quote_OF-2026-884_DeskSetup.txt',
+          type: 'text/plain',
+          size: quoteText.length,
+          dataUrl: 'data:text/plain;charset=utf-8,' + encodeURIComponent(quoteText)
+        };
+      };
+
+      // =========================================================================
+      // Default Sample State (Tailored Directly to User Examples)
+      // =========================================================================
+      const createDefaultData = () => ({
+        currency: '£',
+        activeTab: 'outgoings', // 'outgoings' | 'investments'
+        outgoingsScope: 'all', // 'all' | 'personal' | 'business'
+        outgoingsFilter: 'all', // 'all' | 'need' | 'want' | 'auto' | 'manual'
+        tierView: 'current', // 'current' | 'floor' | 'ideal'
+        investScope: 'all', // 'all' | 'business' | 'personal'
+        paidMonthKey: currentMonthKey(),
+        cards: [
+          { id: 'card_monzo', name: 'Monzo Personal', last4: '4821', scope: 'personal', color: '#0ea5e9' },
+          { id: 'card_amex', name: 'Amex Rewards', last4: '1004', scope: 'personal', color: '#f59e0b' },
+          { id: 'card_starling', name: 'Starling Business', last4: '9012', scope: 'business', color: '#10b981' }
+        ],
+        outgoings: [
+          {
+            id: 'sub_rent',
+            name: 'Rent',
+            scope: 'personal',
+            necessity: 'need',
+            purpose: 'Home rent — absolute priority bill',
+            cycle: 'monthly',
+            billingDay: 1,
+            payMode: 'manual',
+            cardId: '',
+            manualHow: 'Bank transfer from Monzo on payday',
+            paidThisMonth: false,
+            floorTierName: 'Base Rent',
+            floorAmount: 1150,
+            currentTierName: 'Standard Rent',
+            currentAmount: 1150,
+            idealTierName: 'Standard Rent',
+            idealAmount: 1150
+          },
+          {
+            id: 'sub_phone',
+            name: 'Phone Bill',
+            scope: 'personal',
+            necessity: 'need',
+            purpose: 'Mobile calls, 5G data & hotspot',
+            cycle: 'monthly',
+            billingDay: 12,
+            payMode: 'auto',
+            cardId: 'card_monzo',
+            manualHow: '',
+            paidThisMonth: false,
+            floorTierName: 'Basic SIM-Only',
+            floorAmount: 10,
+            currentTierName: 'Unlimited Data',
+            currentAmount: 28,
+            idealTierName: 'Unlimited Data',
+            idealAmount: 28
+          },
+          {
+            id: 'sub_gym',
+            name: 'Gym Membership',
+            scope: 'personal',
+            necessity: 'need',
+            purpose: 'Health, routine & mental reset',
+            cycle: 'monthly',
+            billingDay: 5,
+            payMode: 'auto',
+            cardId: 'card_monzo',
+            manualHow: '',
+            paidThisMonth: false,
+            floorTierName: 'Off-Peak Pass',
+            floorAmount: 24,
+            currentTierName: 'Anytime Access',
+            currentAmount: 35,
+            idealTierName: 'Anytime + Sauna',
+            idealAmount: 49
+          },
+          {
+            id: 'sub_google',
+            name: 'Google Plan',
+            scope: 'personal',
+            necessity: 'need',
+            purpose: 'Cloud drive, photos backup & AI tools',
+            cycle: 'monthly',
+            billingDay: 18,
+            payMode: 'auto',
+            cardId: 'card_monzo',
+            manualHow: '',
+            paidThisMonth: false,
+            floorTierName: '100GB Essential (Non-Neg)',
+            floorAmount: 1.59,
+            currentTierName: '2TB Standard',
+            currentAmount: 7.99,
+            idealTierName: 'Max Tier / AI Ultra (Want)',
+            idealAmount: 18.99
+          },
+          {
+            id: 'sub_prime',
+            name: 'Amazon Prime',
+            scope: 'personal',
+            necessity: 'need',
+            purpose: 'Next-day deliveries & household basics',
+            cycle: 'monthly',
+            billingDay: 22,
+            payMode: 'auto',
+            cardId: 'card_monzo',
+            manualHow: '',
+            paidThisMonth: false,
+            floorTierName: 'Prime Monthly',
+            floorAmount: 8.99,
+            currentTierName: 'Prime Monthly',
+            currentAmount: 8.99,
+            idealTierName: 'Prime Monthly',
+            idealAmount: 8.99
+          },
+          {
+            id: 'sub_netflix',
+            name: 'Netflix',
+            scope: 'personal',
+            necessity: 'want',
+            purpose: 'Evening shows & downtime',
+            cycle: 'monthly',
+            billingDay: 9,
+            payMode: 'auto',
+            cardId: 'card_amex',
+            manualHow: '',
+            paidThisMonth: false,
+            floorTierName: 'Pause / Cancel',
+            floorAmount: 0,
+            currentTierName: 'Standard HD',
+            currentAmount: 10.99,
+            idealTierName: '4K Premium',
+            idealAmount: 17.99
+          },
+          {
+            id: 'sub_disney',
+            name: 'Disney+',
+            scope: 'personal',
+            necessity: 'want',
+            purpose: 'Movies & weekend streaming',
+            cycle: 'monthly',
+            billingDay: 14,
+            payMode: 'auto',
+            cardId: 'card_amex',
+            manualHow: '',
+            paidThisMonth: false,
+            floorTierName: 'Pause / Cancel',
+            floorAmount: 0,
+            currentTierName: 'Standard w/ Ads',
+            currentAmount: 4.99,
+            idealTierName: 'Ad-Free Premium',
+            idealAmount: 12.99
+          },
+          {
+            id: 'sub_xero',
+            name: 'Bookkeeping & Tax Software',
+            scope: 'business',
+            necessity: 'need',
+            purpose: 'Invoicing, VAT & tax tracking',
+            cycle: 'monthly',
+            billingDay: 3,
+            payMode: 'auto',
+            cardId: 'card_starling',
+            manualHow: '',
+            paidThisMonth: false,
+            floorTierName: 'Starter Ledger',
+            floorAmount: 16,
+            currentTierName: 'Growing Biz',
+            currentAmount: 30,
+            idealTierName: 'Growing Biz',
+            idealAmount: 30
+          },
+          {
+            id: 'sub_domain',
+            name: 'Domain & Business Email',
+            scope: 'business',
+            necessity: 'need',
+            purpose: 'Client email & website hosting',
+            cycle: 'monthly',
+            billingDay: 26,
+            payMode: 'manual',
+            cardId: '',
+            manualHow: 'Pay invoice manually via client portal',
+            paidThisMonth: false,
+            floorTierName: 'Core Domain + Mail',
+            floorAmount: 12,
+            currentTierName: 'Core Domain + Mail',
+            currentAmount: 12,
+            idealTierName: 'Managed Pro Hosting',
+            idealAmount: 24
+          },
+          {
+            id: 'sub_ai_biz',
+            name: 'Work AI & Design Suite',
+            scope: 'business',
+            necessity: 'need',
+            purpose: 'Client deliverables & workflow speed',
+            cycle: 'monthly',
+            billingDay: 16,
+            payMode: 'auto',
+            cardId: 'card_starling',
+            manualHow: '',
+            paidThisMonth: false,
+            floorTierName: 'Basic Plan',
+            floorAmount: 15,
+            currentTierName: 'Pro Plan',
+            currentAmount: 24,
+            idealTierName: 'Max Studio Tier (Want)',
+            idealAmount: 48
+          }
+        ],
+        investments: [
+          {
+            id: 'inv_desk',
+            scope: 'business',
+            priority: 'non_negotiable',
+            order: 1,
+            name: 'Ergonomic Desk & Chair Setup',
+            price: 840,
+            overview: 'Custom supplier quote ready for solid oak standing desk + lumbar chair to protect back during long work days.',
+            link: '',
+            storeName: 'Oak & Frame Workspaces',
+            loginUser: 'accounts@mybusiness.co.uk',
+            loginSecret: 'Portal PIN: 4419 (pay via invoice)',
+            imageData: '',
+            quoteFileId: SAMPLE_QUOTE_ID,
+            quoteFileName: 'Quote_OF-2026-884_DeskSetup.txt',
+            quoteSupplier: 'Oak & Frame Ltd',
+            quoteRef: 'OF-2026-884',
+            quoteValidUntil: '2026-12-18',
+            purchased: false
+          },
+          {
+            id: 'inv_ssd',
+            scope: 'business',
+            priority: 'non_negotiable',
+            order: 2,
+            name: '2TB Rugged Backup SSD',
+            price: 139.99,
+            overview: 'Amazon order ready for automated off-site client project backups.',
+            link: 'https://www.amazon.co.uk/dp/B08HN37XC1',
+            storeName: 'Amazon',
+            loginUser: 'work-orders@example.com',
+            loginSecret: 'Passkey saved in 1Password (Biz Vault)',
+            imageData: '',
+            quoteFileId: '',
+            quoteFileName: '',
+            quoteSupplier: '',
+            quoteRef: '',
+            quoteValidUntil: '',
+            purchased: false
+          },
+          {
+            id: 'inv_mic',
+            scope: 'business',
+            priority: 'ideal',
+            order: 1,
+            name: 'Studio Mic & Key Light Kit',
+            price: 215,
+            overview: 'Cleaner audio and lighting for client video calls and recorded walkthroughs.',
+            link: 'https://www.amazon.co.uk',
+            storeName: 'Amazon',
+            loginUser: 'work-orders@example.com',
+            loginSecret: 'Passkey saved in 1Password',
+            imageData: '',
+            quoteFileId: '',
+            quoteFileName: '',
+            quoteSupplier: '',
+            quoteRef: '',
+            quoteValidUntil: '',
+            purchased: false
+          },
+          {
+            id: 'inv_buffer',
+            scope: 'personal',
+            priority: 'non_negotiable',
+            order: 1,
+            name: '1-Month Bills Safety Buffer',
+            price: 1200,
+            overview: 'Dedicated pot so rent and auto-pay cards never stress me out mid-month.',
+            link: '',
+            storeName: 'Monzo Safety Pot',
+            loginUser: 'Personal App',
+            loginSecret: 'Instant transfer inside Monzo app',
+            imageData: '',
+            quoteFileId: '',
+            quoteFileName: '',
+            quoteSupplier: '',
+            quoteRef: '',
+            quoteValidUntil: '',
+            purchased: false
+          },
+          {
+            id: 'inv_headphones',
+            scope: 'personal',
+            priority: 'want',
+            order: 1,
+            name: 'Noise-Cancelling Headphones',
+            price: 249,
+            overview: 'Deep focus mode for noisy cafes and travel without sensory overload.',
+            link: 'https://www.amazon.co.uk',
+            storeName: 'Amazon',
+            loginUser: 'personal@example.com',
+            loginSecret: 'Use Prime account + Gift balance',
+            imageData: '',
+            quoteFileId: '',
+            quoteFileName: '',
+            quoteSupplier: '',
+            quoteRef: '',
+            quoteValidUntil: '',
+            purchased: false
+          },
+          {
+            id: 'inv_cabin',
+            scope: 'personal',
+            priority: 'luxury',
+            order: 1,
+            name: 'Weekend Cabin & Spa Reset',
+            price: 380,
+            overview: 'Guilt-free reward once non-negotiables and business gear are funded.',
+            link: 'https://www.airbnb.com',
+            storeName: 'Airbnb',
+            loginUser: 'personal@example.com',
+            loginSecret: 'Sign in with Google SSO',
+            imageData: '',
+            quoteFileId: '',
+            quoteFileName: '',
+            quoteSupplier: '',
+            quoteRef: '',
+            quoteValidUntil: '',
+            purchased: false
+          }
+        ]
+      });
+
+      const loadState = () => {
+        if (hasLocalStorage) {
+          try {
+            const raw = window.localStorage.getItem(STORAGE_KEY);
+            if (raw) {
+              const parsed = JSON.parse(raw);
+              storageMode = 'local';
+              return parsed;
+            }
+          } catch {
+            // Fall through
+          }
+        }
+        storageMode = hasLocalStorage ? 'local' : 'session';
+        return createDefaultData();
+      };
+
+      let state = loadState();
+      // Reset monthly checkmarks automatically if a new calendar month begins
+      if (state.paidMonthKey !== currentMonthKey()) {
+        state.paidMonthKey = currentMonthKey();
+        state.outgoings = (state.outgoings || []).map((o) => ({ ...o, paidThisMonth: false }));
+      }
+
+      // Seed sample quote into memory / IDB if referenced and missing
+      const ensureSampleQuote = async () => {
+        const hasSampleRef = (state.investments || []).some((i) => i.quoteFileId === SAMPLE_QUOTE_ID);
+        if (hasSampleRef) {
+          const existing = await loadQuoteFile(SAMPLE_QUOTE_ID);
+          if (!existing) {
+            await saveQuoteFile(SAMPLE_QUOTE_ID, buildSampleQuoteFile());
+          }
+        }
+      };
+
+      const API_CONFIG_KEY = 'steadyflow_api_config_v1';
+      const API_KEY_STORAGE = 'steadyflow_api_key_v1';
+      const IS_HTTP = typeof window !== 'undefined' && window.location && window.location.protocol.startsWith('http');
+      const PROVIDER_DEFAULTS = {
+        proxy: { endpoint: IS_HTTP ? '/api/ai/chat' : 'http://localhost:8787/api/ai/chat', model: 'auto' },
+        openai: { endpoint: 'https://api.openai.com/v1/chat/completions', model: 'gpt-4o-mini' },
+        gemini: { endpoint: 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent', model: 'gemini-2.5-flash' },
+        anthropic: { endpoint: 'https://api.anthropic.com/v1/messages', model: 'claude-3-5-sonnet-latest' },
+        ollama: { endpoint: 'http://localhost:11434/v1/chat/completions', model: 'llama3.2' }
+      };
+
+      const loadApiConfig = () => {
+        const base = {
+          provider: 'proxy',
+          endpoint: PROVIDER_DEFAULTS.proxy.endpoint,
+          model: PROVIDER_DEFAULTS.proxy.model,
+          apiKey: '',
+          rememberKey: false,
+          redactLogins: true,
+          webhookUrl: '',
+          webhookToken: '',
+          autoSync: false
+        };
+        if (hasLocalStorage) {
+          try {
+            const raw = window.localStorage.getItem(API_CONFIG_KEY);
+            if (raw) Object.assign(base, JSON.parse(raw));
+            const savedKey = window.localStorage.getItem(API_KEY_STORAGE);
+            if (savedKey) {
+              base.apiKey = savedKey;
+              base.rememberKey = true;
+            }
+          } catch {
+            // ignore
+          }
+        }
+        return base;
+      };
+
+      let apiConfig = loadApiConfig();
+
+      const persistApiConfig = () => {
+        if (!hasLocalStorage) return;
+        try {
+          const { apiKey, ...rest } = apiConfig;
+          window.localStorage.setItem(API_CONFIG_KEY, JSON.stringify(rest));
+          if (apiConfig.rememberKey && apiKey) {
+            window.localStorage.setItem(API_KEY_STORAGE, apiKey);
+          } else {
+            window.localStorage.removeItem(API_KEY_STORAGE);
+          }
+        } catch {
+          // ignore
+        }
+      };
+
+      const apiListeners = { change: new Set() };
+      const emitApiChange = (reason = 'update') => {
+        apiListeners.change.forEach((fn) => {
+          try {
+            fn({ reason, state: JSON.parse(JSON.stringify(state)) });
+          } catch {
+            // ignore listener errors
+          }
+        });
+      };
+
+      const persistState = (reason = 'update') => {
+        if (hasLocalStorage) {
+          try {
+            window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+            storageMode = 'local';
+          } catch {
+            storageMode = 'session';
+          }
+        } else {
+          storageMode = 'session';
+        }
+        emitApiChange(reason);
+        if (apiConfig.autoSync && apiConfig.webhookUrl && window.SteadyFlowAPI) {
+          window.SteadyFlowAPI.sync.push().catch(() => {});
+        }
+      };
+
+      // UI ephemeral states (not persisted)
+      const expandedOutgoingIds = new Set();
+      const revealedLogins = new Set();
+      let showPurchasedArchive = false;
+      let draggedInvestId = null;
+
+      // =========================================================================
+      // Toast & Clipboard Helpers
+      // =========================================================================
+      let toastTimer = null;
+      const showToast = (msg) => {
+        const el = document.getElementById('toast');
+        if (!el) return;
+        el.textContent = msg;
+        el.classList.remove('hidden');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.add('hidden'), 2400);
+      };
+
+      const copyText = async (text, label) => {
+        if (!text) return;
+        try {
+          await navigator.clipboard.writeText(text);
+          showToast(`${label} copied`);
+        } catch {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          try {
+            document.execCommand('copy');
+            showToast(`${label} copied`);
+          } catch {
+            showToast('Copy not permitted here — select text manually');
+          }
+          document.body.removeChild(ta);
+        }
+      };
+
+      // =========================================================================
+      // Modal Engine
+      // =========================================================================
+      const modalRoot = document.getElementById('modal-root');
+      const modalPanel = document.getElementById('modal-panel');
+      let activePasteHandler = null;
+
+      const openModal = (html, { maxWidth = 'max-w-2xl', onMount = null } = {}) => {
+        modalPanel.className = `w-full ${maxWidth} max-h-[90vh] overflow-y-auto rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-2xl p-5 sm:p-6 space-y-5`;
+        modalPanel.innerHTML = html;
+        modalRoot.classList.remove('hidden');
+        modalRoot.classList.add('flex');
+        if (onMount) onMount(modalPanel);
+      };
+
+      const closeModal = () => {
+        modalRoot.classList.add('hidden');
+        modalRoot.classList.remove('flex');
+        modalPanel.innerHTML = '';
+        if (activePasteHandler) {
+          window.removeEventListener('paste', activePasteHandler);
+          activePasteHandler = null;
+        }
+      };
+
+      modalRoot.addEventListener('click', (e) => {
+        if (e.target === modalRoot) closeModal();
+      });
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && !modalRoot.classList.contains('hidden')) {
+          closeModal();
+        }
+      });
+
+      // =========================================================================
+      // Image Compression & File Reading Helpers
+      // =========================================================================
+      const compressImageFile = (file) =>
+        new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onerror = () => reject(new Error('Could not read image'));
+          reader.onload = () => {
+            const img = new Image();
+            img.onerror = () => reject(new Error('Invalid image file'));
+            img.onload = () => {
+              const maxSide = 360;
+              let w = img.width;
+              let h = img.height;
+              if (w > maxSide || h > maxSide) {
+                if (w >= h) {
+                  h = Math.round((h / w) * maxSide);
+                  w = maxSide;
+                } else {
+                  w = Math.round((w / h) * maxSide);
+                  h = maxSide;
+                }
+              }
+              const canvas = document.createElement('canvas');
+              canvas.width = w;
+              canvas.height = h;
+              const ctx = canvas.getContext('2d');
+              ctx.drawImage(img, 0, 0, w, h);
+              try {
+                resolve(canvas.toDataURL('image/jpeg', 0.8));
+              } catch {
+                resolve(reader.result);
+              }
+            };
+            img.src = reader.result;
+          };
+          reader.readAsDataURL(file);
+        });
+
+      const readFileAsDataUrl = (file) =>
+        new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => reject(new Error('Failed to read file'));
+          reader.readAsDataURL(file);
+        });
+
+      // =========================================================================
+      // Calculations for Outgoings
+      // =========================================================================
+      const getCardById = (id) => (state.cards || []).find((c) => c.id === id) || null;
+
+      const getFilteredOutgoings = () => {
+        return (state.outgoings || []).filter((item) => {
+          if (state.outgoingsScope !== 'all' && item.scope !== state.outgoingsScope) return false;
+          if (state.outgoingsFilter === 'need' && item.necessity !== 'need') return false;
+          if (state.outgoingsFilter === 'want' && item.necessity !== 'want') return false;
+          if (state.outgoingsFilter === 'auto' && item.payMode !== 'auto') return false;
+          if (state.outgoingsFilter === 'manual' && item.payMode !== 'manual') return false;
+          return true;
+        });
+      };
+
+      const computeOutgoingTotals = (items) => {
+        let floor = 0;
+        let current = 0;
+        let ideal = 0;
+        let manualUnpaidCount = 0;
+        let manualUnpaidTotal = 0;
+        let autoTotal = 0;
+
+        for (const item of items) {
+          const f = toMonthly(item.floorAmount, item.cycle);
+          const c = toMonthly(item.currentAmount, item.cycle);
+          const idl = toMonthly(item.idealAmount, item.cycle);
+          floor += f;
+          current += c;
+          ideal += idl;
+
+          const activeAmount = state.tierView === 'floor' ? f : state.tierView === 'ideal' ? idl : c;
+          if (item.payMode === 'auto') {
+            autoTotal += activeAmount;
+          } else if (!item.paidThisMonth && activeAmount > 0) {
+            manualUnpaidCount += 1;
+            manualUnpaidTotal += activeAmount;
+          }
+        }
+        return { floor, current, ideal, manualUnpaidCount, manualUnpaidTotal, autoTotal };
+      };
+
+      // =========================================================================
+      // Rendering: Header & Navigation
+      // =========================================================================
+      const renderChrome = () => {
+        document.getElementById('icon-cards').innerHTML = ICONS.card;
+        document.getElementById('icon-backup').innerHTML = ICONS.backup;
+        document.getElementById('icon-api').innerHTML = ICONS.plug;
+        document.getElementById('icon-plus').innerHTML = ICONS.plus;
+
+        const apiDot = document.getElementById('api-status-dot');
+        if (apiDot) {
+          const isConfigured = Boolean(apiConfig.apiKey || apiConfig.webhookUrl || apiConfig.provider === 'ollama');
+          apiDot.className = isConfigured
+            ? 'w-2 h-2 rounded-full bg-[var(--success)]'
+            : 'w-2 h-2 rounded-full bg-[var(--muted-foreground)] opacity-40';
+        }
+
+        document.getElementById('currency-select').value = state.currency;
+        document.getElementById('cards-count-badge').textContent = (state.cards || []).length;
+
+        const pill = document.getElementById('storage-pill');
+        if (storageMode === 'local') {
+          pill.textContent = 'Saved locally';
+          pill.title = 'Data saves automatically in this browser';
+        } else {
+          pill.textContent = 'Session only · Export JSON to keep';
+          pill.title = 'This preview iframe restricts browser storage; use Backup -> Export JSON to keep changes.';
+        }
+
+        const tabOut = document.getElementById('tab-outgoings');
+        const tabInv = document.getElementById('tab-investments');
+        const activeBtnClass = 'flex-1 sm:flex-initial text-xs font-semibold px-4 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] transition-colors cursor-pointer';
+        const idleBtnClass = 'flex-1 sm:flex-initial text-xs font-medium px-4 py-2 rounded-lg text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors cursor-pointer';
+
+        tabOut.className = state.activeTab === 'outgoings' ? activeBtnClass : idleBtnClass;
+        tabInv.className = state.activeTab === 'investments' ? activeBtnClass : idleBtnClass;
+
+        document.getElementById('primary-add-label').textContent =
+          state.activeTab === 'outgoings' ? 'Add Outgoing' : 'Add to Buy List';
+
+        // Scope Switcher
+        const scopeWrap = document.getElementById('scope-switcher');
+        if (state.activeTab === 'outgoings') {
+          const scopes = [
+            { id: 'all', label: 'All (Biz + Personal)' },
+            { id: 'personal', label: 'Personal' },
+            { id: 'business', label: 'Business' }
+          ];
+          scopeWrap.innerHTML = scopes
+            .map((s) => {
+              const active = state.outgoingsScope === s.id;
+              return `<button type="button" data-scope="${s.id}" class="flex-1 sm:flex-initial text-xs px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
+                active
+                  ? 'bg-[var(--secondary)] text-[var(--foreground)] font-semibold'
+                  : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)] font-medium'
+              }">${esc(s.label)}</button>`;
+            })
+            .join('');
+          scopeWrap.querySelectorAll('[data-scope]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              state.outgoingsScope = btn.dataset.scope;
+              persistState();
+              render();
+            });
+          });
+        } else {
+          const scopes = [
+            { id: 'all', label: 'All (1. Biz & 2. Personal)' },
+            { id: 'business', label: '1. Business' },
+            { id: 'personal', label: '2. Personal' }
+          ];
+          scopeWrap.innerHTML = scopes
+            .map((s) => {
+              const active = state.investScope === s.id;
+              return `<button type="button" data-inv-scope="${s.id}" class="flex-1 sm:flex-initial text-xs px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
+                active
+                  ? 'bg-[var(--secondary)] text-[var(--foreground)] font-semibold'
+                  : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)] font-medium'
+              }">${esc(s.label)}</button>`;
+            })
+            .join('');
+          scopeWrap.querySelectorAll('[data-inv-scope]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              state.investScope = btn.dataset.invScope;
+              persistState();
+              render();
+            });
+          });
+        }
+      };
+
+      // =========================================================================
+      // Rendering: Tab 1 — Monthly Outgoings
+      // =========================================================================
+      const renderOutgoingsTab = (container) => {
+        const scopeItems = (state.outgoings || []).filter((o) =>
+          state.outgoingsScope === 'all' ? true : o.scope === state.outgoingsScope
+        );
+        const totals = computeOutgoingTotals(scopeItems);
+        const filtered = getFilteredOutgoings().slice().sort((a, b) => (a.billingDay || 1) - (b.billingDay || 1));
+
+        const savingsVsCurrent = Math.max(0, totals.current - totals.floor);
+        const upgradeDelta = Math.max(0, totals.ideal - totals.current);
+
+        // Card summary pills (Auto vs Manual quick clarity)
+        const cardSums = new Map();
+        for (const item of scopeItems) {
+          if (item.payMode === 'auto' && item.cardId) {
+            const amt =
+              state.tierView === 'floor'
+                ? toMonthly(item.floorAmount, item.cycle)
+                : state.tierView === 'ideal'
+                  ? toMonthly(item.idealAmount, item.cycle)
+                  : toMonthly(item.currentAmount, item.cycle);
+            cardSums.set(item.cardId, (cardSums.get(item.cardId) || 0) + amt);
+          }
+        }
+
+        const filterPills = [
+          { id: 'all', label: 'All' },
+          { id: 'need', label: 'Non-Negotiables' },
+          { id: 'want', label: 'Wants' },
+          { id: 'auto', label: 'Auto (Cards)' },
+          { id: 'manual', label: 'Manual Pay' }
+        ];
+
+        const tierViews = [
+          { id: 'floor', label: 'Floor (Non-Neg)', sub: formatMoney(totals.floor) },
+          { id: 'current', label: 'Current Plan', sub: formatMoney(totals.current) },
+          { id: 'ideal', label: 'Ideal Tiers', sub: formatMoney(totals.ideal) }
+        ];
+
+        container.innerHTML = `
+          <!-- Calm 3-Card Summary -->
+          <section class="grid grid-cols-1 sm:grid-cols-3 gap-3" aria-label="Monthly Totals">
+            <div class="p-4 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-1">
+              <div class="flex items-center justify-between text-xs text-[var(--muted-foreground)]">
+                <span>Non-Negotiable Floor</span>
+                <span class="badge-need px-2 py-0.5 rounded-md font-medium">Must Keep</span>
+              </div>
+              <div class="text-2xl font-semibold tabular-nums text-[var(--foreground)]">${formatMoney(totals.floor)}<span class="text-xs font-normal text-[var(--muted-foreground)]">/mo</span></div>
+              <p class="text-xs text-[var(--muted-foreground)]">Bare essentials if Wants &amp; upgrades are dropped</p>
+            </div>
+
+            <div class="p-4 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-1">
+              <div class="flex items-center justify-between text-xs text-[var(--muted-foreground)]">
+                <span>Current Monthly</span>
+                <span class="px-2 py-0.5 rounded-md bg-[var(--secondary)] text-[var(--secondary-foreground)] font-medium">Active</span>
+              </div>
+              <div class="text-2xl font-semibold tabular-nums text-[var(--foreground)]">${formatMoney(totals.current)}<span class="text-xs font-normal text-[var(--muted-foreground)]">/mo</span></div>
+              <p class="text-xs text-[var(--muted-foreground)]">
+                ${
+                  savingsVsCurrent > 0.01
+                    ? `${formatMoney(savingsVsCurrent)}/mo trimmable to floor`
+                    : 'Running lean at your non-negotiable floor'
+                }
+              </p>
+            </div>
+
+            <div class="p-4 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-1">
+              <div class="flex items-center justify-between text-xs text-[var(--muted-foreground)]">
+                <span>Manual To-Pay Left</span>
+                ${
+                  totals.manualUnpaidCount > 0
+                    ? `<button id="btn-jump-manual" type="button" class="text-xs font-medium text-[var(--primary)] hover:underline cursor-pointer">Show manual</button>`
+                    : `<span class="badge-need px-2 py-0.5 rounded-md font-medium">All paid</span>`
+                }
+              </div>
+              <div class="text-2xl font-semibold tabular-nums text-[var(--foreground)]">${formatMoney(totals.manualUnpaidTotal)}</div>
+              <p class="text-xs text-[var(--muted-foreground)]">
+                ${
+                  totals.manualUnpaidCount > 0
+                    ? `${totals.manualUnpaidCount} non-auto ${totals.manualUnpaidCount === 1 ? 'bill' : 'bills'} left this month`
+                    : `Auto-pay cards handle ${formatMoney(totals.autoTotal)}/mo`
+                }
+              </p>
+            </div>
+          </section>
+
+          <!-- Focus Filter + Tier View Mode Strip -->
+          <section class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 p-3 rounded-xl bg-[var(--card)] border border-[var(--border)]">
+            <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter outgoings">
+              ${filterPills
+                .map((p) => {
+                  const active = state.outgoingsFilter === p.id;
+                  return `<button type="button" data-filter="${p.id}" class="text-xs px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold'
+                      : 'bg-[var(--secondary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] font-medium'
+                  }">${esc(p.label)}</button>`;
+                })
+                .join('')}
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-xs text-[var(--muted-foreground)]">Preview tier:</span>
+              <div class="inline-flex p-0.5 rounded-lg surface-muted border border-[var(--border)]">
+                ${tierViews
+                  .map((tv) => {
+                    const active = state.tierView === tv.id;
+                    return `<button type="button" data-tier-view="${tv.id}" class="text-xs px-2.5 py-1 rounded-md transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[var(--card)] text-[var(--foreground)] font-semibold shadow-sm'
+                        : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
+                    }">${esc(tv.label)}</button>`;
+                  })
+                  .join('')}
+              </div>
+            </div>
+          </section>
+
+          <!-- Compact Card Allocation Strip (So you know what's on each card vs manual) -->
+          <section class="flex flex-wrap items-center gap-2 text-xs">
+            <span class="text-[var(--muted-foreground)] font-medium">By Card / Method:</span>
+            ${(state.cards || [])
+              .map((c) => {
+                const amt = cardSums.get(c.id) || 0;
+                return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--card)] border border-[var(--border)] tabular-nums">
+                  <span class="w-2 h-2 rounded-full shrink-0" style="background:${esc(c.color || '#64748b')}"></span>
+                  <span class="font-medium">${esc(c.name)}</span>
+                  <span class="text-[var(--muted-foreground)]">••${esc(c.last4)}</span>
+                  <span class="font-semibold text-[var(--foreground)]">${formatMoney(amt)}</span>
+                </span>`;
+              })
+              .join('')}
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--card)] border border-[var(--border)] tabular-nums">
+              <span>${ICONS.hand}</span>
+              <span class="font-medium">Manual Monthly:</span>
+              <span class="font-semibold">${formatMoney(
+                scopeItems
+                  .filter((o) => o.payMode === 'manual')
+                  .reduce(
+                    (acc, o) =>
+                      acc +
+                      toMonthly(
+                        state.tierView === 'floor'
+                          ? o.floorAmount
+                          : state.tierView === 'ideal'
+                            ? o.idealAmount
+                            : o.currentAmount,
+                        o.cycle
+                      ),
+                    0
+                  )
+              )}</span>
+            </span>
+            ${
+              state.tierView === 'ideal' && upgradeDelta > 0.01
+                ? `<span class="text-xs text-[var(--muted-foreground)] ml-auto">Ideal adds +${formatMoney(upgradeDelta)}/mo vs current</span>`
+                : ''
+            }
+          </section>
+
+          <!-- Outgoings List -->
+          <section class="space-y-2.5" aria-label="Subscriptions and bills list">
+            ${
+              filtered.length === 0
+                ? `<div class="p-8 rounded-xl bg-[var(--card)] border border-[var(--border)] text-center space-y-2">
+                    <p class="text-sm font-medium text-[var(--foreground)]">Nothing matches this filter yet</p>
+                    <p class="text-xs text-[var(--muted-foreground)]">Switch filters above or add a new subscription or bill.</p>
+                  </div>`
+                : filtered.map((item) => renderOutgoingRow(item)).join('')
+            }
+          </section>
+
+          ${
+            scopeItems.some((o) => o.payMode === 'manual' && o.paidThisMonth)
+              ? `<div class="flex justify-end">
+                  <button id="btn-reset-paid" type="button" class="text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] underline cursor-pointer">
+                    Reset "Paid this month" checkmarks
+                  </button>
+                </div>`
+              : ''
+          }
+        `;
+
+        // Wire Outgoings event listeners
+        const jumpBtn = document.getElementById('btn-jump-manual');
+        if (jumpBtn) {
+          jumpBtn.addEventListener('click', () => {
+            state.outgoingsFilter = 'manual';
+            persistState();
+            render();
+          });
+        }
+
+        container.querySelectorAll('[data-filter]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.outgoingsFilter = btn.dataset.filter;
+            persistState();
+            render();
+          });
+        });
+
+        container.querySelectorAll('[data-tier-view]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.tierView = btn.dataset.tierView;
+            persistState();
+            render();
+          });
+        });
+
+        const resetPaidBtn = document.getElementById('btn-reset-paid');
+        if (resetPaidBtn) {
+          resetPaidBtn.addEventListener('click', () => {
+            state.outgoings = state.outgoings.map((o) => ({ ...o, paidThisMonth: false }));
+            persistState();
+            render();
+            showToast('Monthly manual checkmarks cleared');
+          });
+        }
+
+        container.querySelectorAll('[data-toggle-paid]').forEach((btn) => {
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const id = btn.dataset.togglePaid;
+            state.outgoings = state.outgoings.map((o) =>
+              o.id === id ? { ...o, paidThisMonth: !o.paidThisMonth } : o
+            );
+            persistState();
+            render();
+          });
+        });
+
+        container.querySelectorAll('[data-expand-sub]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const id = btn.dataset.expandSub;
+            if (expandedOutgoingIds.has(id)) expandedOutgoingIds.delete(id);
+            else expandedOutgoingIds.add(id);
+            render();
+          });
+        });
+
+        container.querySelectorAll('[data-edit-sub]').forEach((btn) => {
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const item = state.outgoings.find((o) => o.id === btn.dataset.editSub);
+            if (item) openOutgoingModal(item);
+          });
+        });
+
+        container.querySelectorAll('[data-delete-sub]').forEach((btn) => {
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const id = btn.dataset.deleteSub;
+            state.outgoings = state.outgoings.filter((o) => o.id !== id);
+            expandedOutgoingIds.delete(id);
+            persistState();
+            render();
+            showToast('Outgoing removed');
+          });
+        });
+
+        container.querySelectorAll('[data-apply-tier]').forEach((btn) => {
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const id = btn.dataset.applyTier;
+            const tierType = btn.dataset.tierType;
+            state.outgoings = state.outgoings.map((o) => {
+              if (o.id !== id) return o;
+              if (tierType === 'floor') {
+                return { ...o, currentTierName: o.floorTierName, currentAmount: o.floorAmount };
+              }
+              return { ...o, currentTierName: o.idealTierName, currentAmount: o.idealAmount };
+            });
+            persistState();
+            render();
+            showToast('Current plan updated');
+          });
+        });
+      };
+
+      const renderOutgoingRow = (item) => {
+        const isExpanded = expandedOutgoingIds.has(item.id);
+        const card = item.payMode === 'auto' ? getCardById(item.cardId) : null;
+        const dLeft = daysUntilBilling(item.billingDay, item.cycle);
+
+        let displayedAmount = Number(item.currentAmount) || 0;
+        let displayedTierName = item.currentTierName || 'Current';
+        if (state.tierView === 'floor') {
+          displayedAmount = Number(item.floorAmount) || 0;
+          displayedTierName = item.floorTierName || 'Floor';
+        } else if (state.tierView === 'ideal') {
+          displayedAmount = Number(item.idealAmount) || 0;
+          displayedTierName = item.idealTierName || 'Ideal';
+        }
+
+        const monthlyVal = toMonthly(displayedAmount, item.cycle);
+        const isPausedInView = displayedAmount === 0;
+        const hasMultipleTiers =
+          Number(item.floorAmount) !== Number(item.currentAmount) ||
+          Number(item.idealAmount) !== Number(item.currentAmount);
+
+        const dueBadge =
+          dLeft !== null && dLeft <= 4 && !(item.payMode === 'manual' && item.paidThisMonth)
+            ? `<span class="badge-soon text-xs px-2 py-0.5 rounded-md font-medium">${
+                dLeft === 0 ? 'Due today' : dLeft === 1 ? 'Tomorrow' : `In ${dLeft}d`
+              }</span>`
+            : '';
+
+        const necessityBadge =
+          item.necessity === 'need'
+            ? `<span class="badge-need text-xs px-2 py-0.5 rounded-md font-medium">Non-Negotiable</span>`
+            : `<span class="badge-want text-xs px-2 py-0.5 rounded-md font-medium">Want</span>`;
+
+        const scopeBadge =
+          item.scope === 'business'
+            ? `<span class="badge-biz text-xs px-2 py-0.5 rounded-md font-medium">Business</span>`
+            : `<span class="badge-personal text-xs px-2 py-0.5 rounded-md font-medium">Personal</span>`;
+
+        return `
+          <article class="rounded-xl bg-[var(--card)] border border-[var(--border)] transition-opacity ${
+            isPausedInView ? 'opacity-55' : ''
+          }">
+            <div class="p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <!-- Left & Middle -->
+              <div class="flex items-start gap-3 min-w-0 flex-1">
+                ${
+                  item.payMode === 'manual'
+                    ? `<button type="button" data-toggle-paid="${esc(item.id)}" title="${
+                        item.paidThisMonth ? 'Paid this month' : 'Mark paid this month'
+                      }" class="mt-0.5 w-6 h-6 rounded-full border flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
+                        item.paidThisMonth
+                          ? 'bg-[var(--success)] border-[var(--success)] text-[var(--primary-foreground)]'
+                          : 'border-[var(--border)] hover:border-[var(--primary)] text-transparent'
+                      }">${ICONS.check}</button>`
+                    : `<div class="mt-1.5 w-6 h-6 rounded-full surface-muted border border-[var(--border)] flex items-center justify-center shrink-0 text-[var(--muted-foreground)]" title="Auto-pay">${ICONS.repeat}</div>`
+                }
+
+                <div class="min-w-0 flex-1 space-y-1">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <button type="button" data-expand-sub="${esc(item.id)}" class="text-sm font-semibold text-[var(--foreground)] hover:text-[var(--primary)] text-left cursor-pointer">
+                      ${esc(item.name)}
+                    </button>
+                    ${scopeBadge}
+                    ${necessityBadge}
+                    ${dueBadge}
+                    ${
+                      item.payMode === 'manual' && item.paidThisMonth
+                        ? `<span class="badge-need text-xs px-2 py-0.5 rounded-md font-medium">Paid ✓</span>`
+                        : ''
+                    }
+                  </div>
+
+                  ${
+                    item.purpose
+                      ? `<p class="text-xs text-[var(--muted-foreground)]">${esc(item.purpose)}</p>`
+                      : ''
+                  }
+
+                  <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--muted-foreground)]">
+                    <span>Comes out: <strong class="font-medium text-[var(--foreground)]">${ordinal(item.billingDay)}</strong> ${esc(item.cycle)}</span>
+                    ${
+                      item.payMode === 'auto'
+                        ? `<span class="inline-flex items-center gap-1.5">
+                            <span class="w-2 h-2 rounded-full inline-block" style="background:${esc(card ? card.color : '#64748b')}"></span>
+                            <span>Auto: <strong class="font-medium text-[var(--foreground)]">${
+                              card ? `${esc(card.name)} ••${esc(card.last4)}` : 'Unassigned card'
+                            }</strong></span>
+                          </span>`
+                        : `<span class="inline-flex items-center gap-1">
+                            <span>${ICONS.hand}</span>
+                            <span>Manual: <strong class="font-medium text-[var(--foreground)]">${esc(item.manualHow || 'Pay manually')}</strong></span>
+                          </span>`
+                    }
+                  </div>
+                </div>
+              </div>
+
+              <!-- Right Price & Actions -->
+              <div class="flex items-center justify-between sm:justify-end gap-3 pl-9 sm:pl-0 shrink-0">
+                <div class="text-left sm:text-right">
+                  <div class="text-base font-semibold tabular-nums text-[var(--foreground)]">
+                    ${formatMoney(displayedAmount)}<span class="text-xs font-normal text-[var(--muted-foreground)]">${cycleShort(item.cycle)}</span>
+                  </div>
+                  <div class="text-xs text-[var(--muted-foreground)]">
+                    ${
+                      item.cycle !== 'monthly'
+                        ? `${formatMoney(monthlyVal)}/mo eq. · `
+                        : ''
+                    }${esc(displayedTierName)}
+                  </div>
+                </div>
+
+                <div class="flex items-center gap-1">
+                  <button type="button" data-expand-sub="${esc(item.id)}" class="p-1.5 rounded-lg border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--secondary)] cursor-pointer" title="Compare tiers &amp; details">
+                    ${isExpanded ? ICONS.chevronUp : ICONS.chevronDown}
+                  </button>
+                  <button type="button" data-edit-sub="${esc(item.id)}" class="p-1.5 rounded-lg border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--secondary)] cursor-pointer" title="Edit">
+                    ${ICONS.edit}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            ${
+              isExpanded
+                ? `<div class="px-4 pb-4 pt-3 border-t border-[var(--card-border)] space-y-3">
+                    <div class="flex items-center justify-between text-xs">
+                      <span class="font-medium text-[var(--muted-foreground)] inline-flex items-center gap-1.5">${ICONS.layers} Plan Tiers (Floor vs Current vs Ideal)</span>
+                      <button type="button" data-delete-sub="${esc(item.id)}" class="inline-flex items-center gap-1 text-xs text-[var(--error)] hover:underline cursor-pointer">
+                        ${ICONS.trash} Delete
+                      </button>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      <div class="p-3 rounded-lg surface-muted border border-[var(--border)] space-y-1">
+                        <div class="flex items-center justify-between text-xs">
+                          <span class="font-medium text-[var(--muted-foreground)]">Non-Neg Floor</span>
+                          <span class="badge-need px-1.5 py-0.5 rounded text-xs">Baseline</span>
+                        </div>
+                        <div class="text-sm font-semibold tabular-nums">${formatMoney(item.floorAmount)}${cycleShort(item.cycle)}</div>
+                        <div class="text-xs text-[var(--muted-foreground)]">${esc(item.floorTierName || 'Minimum tier')}</div>
+                        ${
+                          Number(item.currentAmount) !== Number(item.floorAmount)
+                            ? `<button type="button" data-apply-tier="${esc(item.id)}" data-tier-type="floor" class="mt-1 text-xs text-[var(--primary)] hover:underline font-medium cursor-pointer">Switch current to this</button>`
+                            : ''
+                        }
+                      </div>
+
+                      <div class="p-3 rounded-lg bg-[var(--background)] border border-[var(--primary)] space-y-1">
+                        <div class="flex items-center justify-between text-xs">
+                          <span class="font-medium text-[var(--foreground)]">Current Tier</span>
+                          <span class="badge-ideal px-1.5 py-0.5 rounded text-xs">Active</span>
+                        </div>
+                        <div class="text-sm font-semibold tabular-nums">${formatMoney(item.currentAmount)}${cycleShort(item.cycle)}</div>
+                        <div class="text-xs text-[var(--muted-foreground)]">${esc(item.currentTierName || 'Current plan')}</div>
+                      </div>
+
+                      <div class="p-3 rounded-lg surface-muted border border-[var(--border)] space-y-1">
+                        <div class="flex items-center justify-between text-xs">
+                          <span class="font-medium text-[var(--muted-foreground)]">Ideal Tier</span>
+                          <span class="badge-want px-1.5 py-0.5 rounded text-xs">Goal</span>
+                        </div>
+                        <div class="text-sm font-semibold tabular-nums">${formatMoney(item.idealAmount)}${cycleShort(item.cycle)}</div>
+                        <div class="text-xs text-[var(--muted-foreground)]">${esc(item.idealTierName || 'Ideal plan')}</div>
+                        ${
+                          Number(item.currentAmount) !== Number(item.idealAmount)
+                            ? `<button type="button" data-apply-tier="${esc(item.id)}" data-tier-type="ideal" class="mt-1 text-xs text-[var(--primary)] hover:underline font-medium cursor-pointer">Switch current to this</button>`
+                            : ''
+                        }
+                      </div>
+                    </div>
+                  </div>`
+                : hasMultipleTiers
+                  ? `<div class="px-4 pb-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--muted-foreground)] pl-12">
+                      <span>Floor: <strong class="tabular-nums text-[var(--foreground)]">${formatMoney(item.floorAmount)}</strong> (${esc(item.floorTierName || 'Min')})</span>
+                      <span>Ideal: <strong class="tabular-nums text-[var(--foreground)]">${formatMoney(item.idealAmount)}</strong> (${esc(item.idealTierName || 'Max')})</span>
+                    </div>`
+                  : ''
+            }
+          </article>
+        `;
+      };
+
+      // =========================================================================
+      // Rendering: Tab 2 — Investment & Planned Purchase List
+      // =========================================================================
+      const PRIORITIES = [
+        { id: 'non_negotiable', label: 'Non-Negotiable Priority', desc: 'Fund first — essential equipment or reserves', badgeClass: 'badge-need' },
+        { id: 'ideal', label: 'Ideal', desc: 'High-value smart upgrades once essentials are covered', badgeClass: 'badge-ideal' },
+        { id: 'want', label: 'Want', desc: 'Helpful or enjoyable items when spare cash allows', badgeClass: 'badge-want' },
+        { id: 'luxury', label: 'Luxury Perk', desc: 'Guilt-free milestone treats & rewards', badgeClass: 'badge-luxury' }
+      ];
+
+      const getBucketItems = (scope, priorityId) =>
+        (state.investments || [])
+          .filter((i) => !i.purchased && i.scope === scope && i.priority === priorityId)
+          .sort((a, b) => (a.order || 0) - (b.order || 0));
+
+      const normalizeOrders = (scope, priorityId) => {
+        const list = getBucketItems(scope, priorityId);
+        list.forEach((item, idx) => {
+          item.order = idx + 1;
+        });
+      };
+
+      const moveInvestment = (itemId, direction) => {
+        const item = state.investments.find((i) => i.id === itemId);
+        if (!item) return;
+        const bucket = getBucketItems(item.scope, item.priority);
+        const idx = bucket.findIndex((i) => i.id === itemId);
+        if (idx === -1) return;
+
+        if (direction === 'up') {
+          if (idx > 0) {
+            const prev = bucket[idx - 1];
+            const tmp = prev.order;
+            prev.order = item.order;
+            item.order = tmp;
+            normalizeOrders(item.scope, item.priority);
+          } else {
+            const pIdx = PRIORITIES.findIndex((p) => p.id === item.priority);
+            if (pIdx > 0) {
+              const targetPriority = PRIORITIES[pIdx - 1].id;
+              item.priority = targetPriority;
+              const targetBucket = getBucketItems(item.scope, targetPriority);
+              item.order = targetBucket.length + 1;
+              normalizeOrders(item.scope, PRIORITIES[pIdx].id);
+              normalizeOrders(item.scope, targetPriority);
+            }
+          }
+        } else if (direction === 'down') {
+          if (idx < bucket.length - 1) {
+            const next = bucket[idx + 1];
+            const tmp = next.order;
+            next.order = item.order;
+            item.order = tmp;
+            normalizeOrders(item.scope, item.priority);
+          } else {
+            const pIdx = PRIORITIES.findIndex((p) => p.id === item.priority);
+            if (pIdx < PRIORITIES.length - 1) {
+              const targetPriority = PRIORITIES[pIdx + 1].id;
+              item.priority = targetPriority;
+              const targetBucket = getBucketItems(item.scope, targetPriority);
+              targetBucket.forEach((b) => { b.order += 1; });
+              item.order = 1;
+              normalizeOrders(item.scope, PRIORITIES[pIdx].id);
+              normalizeOrders(item.scope, targetPriority);
+            }
+          }
+        }
+        persistState();
+        render();
+      };
+
+      const moveInvestmentToTarget = (itemId, targetScope, targetPriority, targetIndex = null) => {
+        const item = state.investments.find((i) => i.id === itemId);
+        if (!item) return;
+        const oldScope = item.scope;
+        const oldPriority = item.priority;
+
+        item.scope = targetScope;
+        item.priority = targetPriority;
+
+        const dest = (state.investments || [])
+          .filter((i) => !i.purchased && i.id !== itemId && i.scope === targetScope && i.priority === targetPriority)
+          .sort((a, b) => (a.order || 0) - (b.order || 0));
+
+        const insertAt = targetIndex === null ? dest.length : Math.max(0, Math.min(dest.length, targetIndex));
+        dest.splice(insertAt, 0, item);
+        dest.forEach((d, idx) => { d.order = idx + 1; });
+
+        if (oldScope !== targetScope || oldPriority !== targetPriority) {
+          normalizeOrders(oldScope, oldPriority);
+        }
+        persistState();
+        render();
+      };
+
+      const renderInvestmentsTab = (container) => {
+        const activeItems = (state.investments || []).filter((i) => !i.purchased);
+        const purchasedItems = (state.investments || []).filter((i) => i.purchased);
+
+        const visibleScopes =
+          state.investScope === 'business'
+            ? [{ id: 'business', title: '1. Business Investments & Purchases' }]
+            : state.investScope === 'personal'
+              ? [{ id: 'personal', title: '2. Personal Investments & Purchases' }]
+              : [
+                  { id: 'business', title: '1. Business Investments & Purchases' },
+                  { id: 'personal', title: '2. Personal Investments & Purchases' }
+                ];
+
+        const scopeFiltered = activeItems.filter((i) =>
+          state.investScope === 'all' ? true : i.scope === state.investScope
+        );
+
+        const sumByPriority = (pid) =>
+          scopeFiltered
+            .filter((i) => i.priority === pid)
+            .reduce((acc, i) => acc + (Number(i.price) || 0), 0);
+
+        container.innerHTML = `
+          <!-- Calm Priority Totals -->
+          <section class="grid grid-cols-2 sm:grid-cols-4 gap-3" aria-label="Investment priority totals">
+            ${PRIORITIES.map((p) => {
+              const total = sumByPriority(p.id);
+              const count = scopeFiltered.filter((i) => i.priority === p.id).length;
+              return `
+                <div class="p-3.5 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-1">
+                  <div class="flex items-center justify-between gap-1">
+                    <span class="${p.badgeClass} text-xs px-2 py-0.5 rounded-md font-medium truncate">${esc(p.label.replace(' Priority', ''))}</span>
+                    <span class="text-xs text-[var(--muted-foreground)] tabular-nums">${count}</span>
+                  </div>
+                  <div class="text-lg font-semibold tabular-nums text-[var(--foreground)]">${formatMoney(total)}</div>
+                </div>
+              `;
+            }).join('')}
+          </section>
+
+          <p class="text-xs text-[var(--muted-foreground)]">
+            Drag cards by their handle or use the ↑ / ↓ arrows to pull items up and prioritize what gets funded next.
+          </p>
+
+          <!-- Scoped Lists (1. Business, 2. Personal) -->
+          <div class="space-y-7">
+            ${visibleScopes
+              .map((sc) => {
+                const scTotal = activeItems
+                  .filter((i) => i.scope === sc.id)
+                  .reduce((acc, i) => acc + (Number(i.price) || 0), 0);
+
+                return `
+                  <section class="space-y-4">
+                    <div class="flex items-center justify-between pb-2 border-b border-[var(--border)]">
+                      <h2 class="text-base font-semibold text-[var(--foreground)]">${esc(sc.title)}</h2>
+                      <div class="flex items-center gap-3">
+                        <span class="text-xs text-[var(--muted-foreground)] tabular-nums">Total: <strong class="text-[var(--foreground)]">${formatMoney(scTotal)}</strong></span>
+                        <button type="button" data-quick-add-inv="${sc.id}" class="text-xs font-medium text-[var(--primary)] hover:underline cursor-pointer">+ Add item</button>
+                      </div>
+                    </div>
+
+                    <div class="space-y-4">
+                      ${PRIORITIES.map((p) => {
+                        const bucket = getBucketItems(sc.id, p.id);
+                        return `
+                          <div class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-3.5 space-y-2.5 drop-zone" data-drop-scope="${sc.id}" data-drop-priority="${p.id}">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                              <div class="flex items-center gap-2">
+                                <span class="${p.badgeClass} text-xs px-2 py-0.5 rounded-md font-semibold">${esc(p.label)}</span>
+                                <span class="text-xs text-[var(--muted-foreground)]">${esc(p.desc)}</span>
+                              </div>
+                              <button type="button" data-quick-add-inv="${sc.id}" data-quick-prio="${p.id}" class="text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">+ Add</button>
+                            </div>
+
+                            ${
+                              bucket.length === 0
+                                ? `<div class="py-3 px-3 rounded-lg border border-dashed border-[var(--border)] text-xs text-[var(--muted-foreground)] text-center">
+                                    Drop an item here or click "+ Add"
+                                  </div>`
+                                : `<div class="space-y-2">
+                                    ${bucket.map((item, idx) => renderInvestmentCard(item, idx + 1)).join('')}
+                                  </div>`
+                            }
+                          </div>
+                        `;
+                      }).join('')}
+                    </div>
+                  </section>
+                `;
+              })
+              .join('')}
+          </div>
+
+          ${
+            purchasedItems.length > 0
+              ? `<section class="pt-2 border-t border-[var(--border)] space-y-2.5">
+                  <button id="btn-toggle-purchased" type="button" class="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">
+                    <span>${showPurchasedArchive ? ICONS.chevronUp : ICONS.chevronDown}</span>
+                    <span>Purchased Archive (${purchasedItems.length})</span>
+                  </button>
+                  ${
+                    showPurchasedArchive
+                      ? `<div class="space-y-2">
+                          ${purchasedItems.map((item) => renderPurchasedCard(item)).join('')}
+                        </div>`
+                      : ''
+                  }
+                </section>`
+              : ''
+          }
+        `;
+
+        wireInvestmentEvents(container);
+      };
+
+      const renderInvestmentCard = (item, rankNum) => {
+        const cleanUrl = safeUrl(item.link);
+        const storeLabel = item.storeName || detectStoreLabel(cleanUrl) || 'Online Shop';
+        const isAmazon = cleanUrl.toLowerCase().includes('amazon.');
+        const isLoginOpen = revealedLogins.has(item.id);
+        const hasLoginInfo = Boolean(item.loginUser || item.loginSecret);
+
+        const thumbHtml = item.imageData
+          ? `<img src="${esc(item.imageData)}" alt="${esc(item.name)}" data-preview-img="${esc(item.id)}" class="w-16 h-16 rounded-lg object-cover border border-[var(--border)] shrink-0 cursor-pointer bg-[var(--secondary)]" />`
+          : `<div class="w-16 h-16 rounded-lg surface-muted border border-[var(--border)] flex flex-col items-center justify-center shrink-0 text-[var(--muted-foreground)]">
+              ${item.quoteFileId && !cleanUrl ? ICONS.fileText : ICONS.shoppingBag}
+              <span class="text-xs font-medium mt-0.5">${isAmazon ? 'Amazon' : item.quoteFileId ? 'Quote' : 'Item'}</span>
+            </div>`;
+
+        return `
+          <article class="invest-card rounded-xl bg-[var(--background)] border border-[var(--border)] p-3 sm:p-3.5 transition-all" draggable="true" data-invest-id="${esc(item.id)}" data-scope="${esc(item.scope)}" data-priority="${esc(item.priority)}">
+            <div class="flex items-start gap-3">
+              <!-- Drag Handle + Quick Up/Down -->
+              <div class="flex flex-col items-center gap-0.5 pt-0.5 shrink-0">
+                <span class="text-[var(--muted-foreground)] cursor-grab active:cursor-grabbing p-0.5" title="Drag to reorder or move priority">
+                  ${ICONS.grip}
+                </span>
+                <button type="button" data-move-inv="${esc(item.id)}" data-dir="up" class="p-0.5 rounded hover:bg-[var(--secondary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer" title="Pull up in priority">
+                  ${ICONS.arrowUp}
+                </button>
+                <button type="button" data-move-inv="${esc(item.id)}" data-dir="down" class="p-0.5 rounded hover:bg-[var(--secondary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer" title="Move down in priority">
+                  ${ICONS.arrowDown}
+                </button>
+              </div>
+
+              <!-- Little Thumbnail Image -->
+              ${thumbHtml}
+
+              <!-- Main Content -->
+              <div class="min-w-0 flex-1 space-y-2">
+                <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
+                  <div class="space-y-1 min-w-0">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                      <span class="text-xs font-semibold px-1.5 py-0.5 rounded bg-[var(--secondary)] text-[var(--muted-foreground)] tabular-nums">#${rankNum}</span>
+                      <h3 class="text-sm font-semibold text-[var(--foreground)]">${esc(item.name)}</h3>
+                    </div>
+                    ${
+                      item.overview
+                        ? `<p class="text-xs text-[var(--muted-foreground)]">${esc(item.overview)}</p>`
+                        : ''
+                    }
+                  </div>
+
+                  <div class="flex items-center gap-2 shrink-0">
+                    <span class="text-base font-semibold tabular-nums text-[var(--foreground)]">${formatMoney(item.price)}</span>
+                  </div>
+                </div>
+
+                <!-- Ready-to-Buy Action Bar -->
+                <div class="flex flex-wrap items-center gap-2 pt-1">
+                  ${
+                    cleanUrl
+                      ? `<a href="${esc(cleanUrl)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition-opacity">
+                          <span>${isAmazon ? 'Buy on Amazon' : `Open ${esc(storeLabel)}`}</span>
+                          ${ICONS.external}
+                        </a>`
+                      : ''
+                  }
+
+                  ${
+                    hasLoginInfo
+                      ? `<button type="button" data-toggle-login="${esc(item.id)}" class="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)] hover:bg-[var(--secondary)] cursor-pointer">
+                          ${ICONS.key}
+                          <span>${isLoginOpen ? 'Hide Login' : 'Shop Login'}</span>
+                        </button>`
+                      : ''
+                  }
+
+                  ${
+                    item.quoteFileId || item.quoteRef || item.quoteSupplier
+                      ? `<button type="button" data-view-quote="${esc(item.id)}" class="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)] hover:bg-[var(--secondary)] cursor-pointer">
+                          ${ICONS.fileText}
+                          <span>${esc(item.quoteFileName || (item.quoteRef ? `Quote #${item.quoteRef}` : 'Custom Quote'))}</span>
+                        </button>`
+                      : ''
+                  }
+
+                  <div class="flex items-center gap-1 ml-auto">
+                    <button type="button" data-mark-purchased="${esc(item.id)}" class="inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1.5 rounded-lg border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--success)] hover:bg-[var(--secondary)] cursor-pointer" title="Mark as purchased">
+                      ${ICONS.check}
+                      <span>Bought</span>
+                    </button>
+                    <button type="button" data-edit-inv="${esc(item.id)}" class="p-1.5 rounded-lg border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--secondary)] cursor-pointer" title="Edit item">
+                      ${ICONS.edit}
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Saved Shop Login Details Drawer -->
+                ${
+                  isLoginOpen && hasLoginInfo
+                    ? `<div class="mt-2 p-3 rounded-lg surface-muted border border-[var(--border)] space-y-2 text-xs">
+                        <div class="flex items-center justify-between text-[var(--muted-foreground)]">
+                          <span class="font-medium text-[var(--foreground)]">${esc(storeLabel)} Account Details</span>
+                          <span>Stored on this device only</span>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          ${
+                            item.loginUser
+                              ? `<div class="flex items-center justify-between gap-2 p-2 rounded-md bg-[var(--card)] border border-[var(--border)]">
+                                  <div class="min-w-0">
+                                    <div class="text-xs text-[var(--muted-foreground)]">Email / Username</div>
+                                    <div class="font-mono text-xs truncate text-[var(--foreground)]">${esc(item.loginUser)}</div>
+                                  </div>
+                                  <button type="button" data-copy-val="${esc(item.loginUser)}" data-copy-lbl="Username" class="p-1.5 rounded hover:bg-[var(--secondary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer shrink-0" title="Copy username">${ICONS.copy}</button>
+                                </div>`
+                              : ''
+                          }
+                          ${
+                            item.loginSecret
+                              ? `<div class="flex items-center justify-between gap-2 p-2 rounded-md bg-[var(--card)] border border-[var(--border)]">
+                                  <div class="min-w-0">
+                                    <div class="text-xs text-[var(--muted-foreground)]">Password / Login Note</div>
+                                    <div class="font-mono text-xs truncate text-[var(--foreground)]" data-secret-display="${esc(item.id)}">••••••••••••</div>
+                                  </div>
+                                  <div class="flex items-center gap-1 shrink-0">
+                                    <button type="button" data-reveal-secret="${esc(item.id)}" data-secret-val="${esc(item.loginSecret)}" class="p-1.5 rounded hover:bg-[var(--secondary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer" title="Show/hide">${ICONS.eye}</button>
+                                    <button type="button" data-copy-val="${esc(item.loginSecret)}" data-copy-lbl="Login note" class="p-1.5 rounded hover:bg-[var(--secondary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer" title="Copy">${ICONS.copy}</button>
+                                  </div>
+                                </div>`
+                              : ''
+                          }
+                        </div>
+                      </div>`
+                    : ''
+                }
+              </div>
+            </div>
+          </article>
+        `;
+      };
+
+      const renderPurchasedCard = (item) => {
+        return `
+          <div class="p-3 rounded-xl bg-[var(--card)] border border-[var(--border)] flex flex-wrap items-center justify-between gap-2 opacity-80">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="badge-need px-2 py-0.5 rounded-md text-xs font-medium">Purchased</span>
+              <span class="text-xs font-semibold text-[var(--foreground)] truncate">${esc(item.name)}</span>
+              <span class="text-xs text-[var(--muted-foreground)]">${item.scope === 'business' ? '1. Business' : '2. Personal'}</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-semibold tabular-nums">${formatMoney(item.price)}</span>
+              ${
+                item.quoteFileId
+                  ? `<button type="button" data-view-quote="${esc(item.id)}" class="text-xs text-[var(--primary)] hover:underline cursor-pointer">Quote</button>`
+                  : ''
+              }
+              <button type="button" data-restore-inv="${esc(item.id)}" class="text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] underline cursor-pointer">Restore</button>
+              <button type="button" data-delete-inv="${esc(item.id)}" class="p-1 text-[var(--muted-foreground)] hover:text-[var(--error)] cursor-pointer" title="Delete permanently">${ICONS.trash}</button>
+            </div>
+          </div>
+        `;
+      };
+
+      const wireInvestmentEvents = (container) => {
+        container.querySelectorAll('[data-quick-add-inv]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            openInvestmentModal(null, {
+              scope: btn.dataset.quickAddInv,
+              priority: btn.dataset.quickPrio || 'non_negotiable'
+            });
+          });
+        });
+
+        container.querySelectorAll('[data-move-inv]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            moveInvestment(btn.dataset.moveInv, btn.dataset.dir);
+          });
+        });
+
+        container.querySelectorAll('[data-toggle-login]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const id = btn.dataset.toggleLogin;
+            if (revealedLogins.has(id)) revealedLogins.delete(id);
+            else revealedLogins.add(id);
+            render();
+          });
+        });
+
+        container.querySelectorAll('[data-reveal-secret]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const id = btn.dataset.revealSecret;
+            const target = container.querySelector(`[data-secret-display="${id}"]`);
+            if (!target) return;
+            const isMasked = target.dataset.shown !== '1';
+            if (isMasked) {
+              target.textContent = btn.dataset.secretVal;
+              target.dataset.shown = '1';
+              btn.innerHTML = ICONS.eyeOff;
+            } else {
+              target.textContent = '••••••••••••';
+              target.dataset.shown = '0';
+              btn.innerHTML = ICONS.eye;
+            }
+          });
+        });
+
+        container.querySelectorAll('[data-copy-val]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            copyText(btn.dataset.copyVal, btn.dataset.copyLbl || 'Value');
+          });
+        });
+
+        container.querySelectorAll('[data-edit-inv]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const item = state.investments.find((i) => i.id === btn.dataset.editInv);
+            if (item) openInvestmentModal(item);
+          });
+        });
+
+        container.querySelectorAll('[data-mark-purchased]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const id = btn.dataset.markPurchased;
+            state.investments = state.investments.map((i) =>
+              i.id === id ? { ...i, purchased: true } : i
+            );
+            persistState();
+            render();
+            showToast('Marked as purchased');
+          });
+        });
+
+        container.querySelectorAll('[data-restore-inv]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const id = btn.dataset.restoreInv;
+            state.investments = state.investments.map((i) =>
+              i.id === id ? { ...i, purchased: false } : i
+            );
+            persistState();
+            render();
+          });
+        });
+
+        container.querySelectorAll('[data-delete-inv]').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            const id = btn.dataset.deleteInv;
+            const target = state.investments.find((i) => i.id === id);
+            if (target && target.quoteFileId) {
+              await deleteQuoteFile(target.quoteFileId);
+            }
+            state.investments = state.investments.filter((i) => i.id !== id);
+            persistState();
+            render();
+            showToast('Item deleted');
+          });
+        });
+
+        container.querySelectorAll('[data-view-quote]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const item = state.investments.find((i) => i.id === btn.dataset.viewQuote);
+            if (item) openQuoteModal(item);
+          });
+        });
+
+        container.querySelectorAll('[data-preview-img]').forEach((img) => {
+          img.addEventListener('click', () => {
+            const item = state.investments.find((i) => i.id === img.dataset.previewImg);
+            if (!item || !item.imageData) return;
+            openModal(
+              `<div class="flex items-center justify-between">
+                <h3 class="text-sm font-semibold">${esc(item.name)}</h3>
+                <button id="m-close" type="button" class="p-1 rounded-lg hover:bg-[var(--secondary)] cursor-pointer">${ICONS.x}</button>
+              </div>
+              <div class="flex justify-center bg-[var(--background)] rounded-xl p-3 border border-[var(--border)]">
+                <img src="${esc(item.imageData)}" alt="${esc(item.name)}" class="max-h-[65vh] rounded-lg object-contain" />
+              </div>`,
+              {
+                maxWidth: 'max-w-lg',
+                onMount: (panel) => {
+                  panel.querySelector('#m-close').addEventListener('click', closeModal);
+                }
+              }
+            );
+          });
+        });
+
+        const togglePurch = document.getElementById('btn-toggle-purchased');
+        if (togglePurch) {
+          togglePurch.addEventListener('click', () => {
+            showPurchasedArchive = !showPurchasedArchive;
+            render();
+          });
+        }
+
+        // Drag and drop prioritizing within & across priority groups
+        container.querySelectorAll('.invest-card').forEach((card) => {
+          card.addEventListener('dragstart', (e) => {
+            draggedInvestId = card.dataset.investId;
+            card.classList.add('dragging-card');
+            if (e.dataTransfer) {
+              e.dataTransfer.effectAllowed = 'move';
+              e.dataTransfer.setData('text/plain', draggedInvestId);
+            }
+          });
+          card.addEventListener('dragend', () => {
+            draggedInvestId = null;
+            card.classList.remove('dragging-card');
+            container.querySelectorAll('.drop-target-active').forEach((el) => el.classList.remove('drop-target-active'));
+          });
+
+          card.addEventListener('dragover', (e) => {
+            if (!draggedInvestId || draggedInvestId === card.dataset.investId) return;
+            e.preventDefault();
+            card.classList.add('drop-target-active');
+          });
+          card.addEventListener('dragleave', () => {
+            card.classList.remove('drop-target-active');
+          });
+          card.addEventListener('drop', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            card.classList.remove('drop-target-active');
+            const id = draggedInvestId || (e.dataTransfer && e.dataTransfer.getData('text/plain'));
+            if (!id || id === card.dataset.investId) return;
+            const targetScope = card.dataset.scope;
+            const targetPriority = card.dataset.priority;
+            const bucket = getBucketItems(targetScope, targetPriority).filter((i) => i.id !== id);
+            const targetIdx = bucket.findIndex((i) => i.id === card.dataset.investId);
+            moveInvestmentToTarget(id, targetScope, targetPriority, targetIdx >= 0 ? targetIdx : null);
+          });
+        });
+
+        container.querySelectorAll('.drop-zone').forEach((zone) => {
+          zone.addEventListener('dragover', (e) => {
+            if (!draggedInvestId) return;
+            e.preventDefault();
+            zone.classList.add('drop-target-active');
+          });
+          zone.addEventListener('dragleave', (e) => {
+            if (!zone.contains(e.relatedTarget)) {
+              zone.classList.remove('drop-target-active');
+            }
+          });
+          zone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            zone.classList.remove('drop-target-active');
+            const id = draggedInvestId || (e.dataTransfer && e.dataTransfer.getData('text/plain'));
+            if (!id) return;
+            moveInvestmentToTarget(id, zone.dataset.dropScope, zone.dataset.dropPriority, null);
+          });
+        });
+      };
+
+      // =========================================================================
+      // Modal: Add / Edit Outgoing (Subscription or Bill)
+      // =========================================================================
+      const openOutgoingModal = (existing = null) => {
+        const isEdit = Boolean(existing);
+        const d = existing || {
+          id: uid(),
+          name: '',
+          scope: state.outgoingsScope === 'business' ? 'business' : 'personal',
+          necessity: 'need',
+          purpose: '',
+          cycle: 'monthly',
+          billingDay: 1,
+          payMode: 'auto',
+          cardId: state.cards[0] ? state.cards[0].id : '',
+          manualHow: '',
+          paidThisMonth: false,
+          floorTierName: '',
+          floorAmount: '',
+          currentTierName: '',
+          currentAmount: '',
+          idealTierName: '',
+          idealAmount: ''
+        };
+
+        const cardOptions = (state.cards || [])
+          .map(
+            (c) =>
+              `<option value="${esc(c.id)}" ${d.cardId === c.id ? 'selected' : ''}>${esc(c.name)} ••${esc(c.last4)} (${esc(c.scope)})</option>`
+          )
+          .join('');
+
+        openModal(`
+          <div class="flex items-center justify-between pb-3 border-b border-[var(--border)]">
+            <h2 class="text-base font-semibold">${isEdit ? 'Edit Outgoing' : 'Add Subscription or Bill'}</h2>
+            <button id="m-close" type="button" class="p-1.5 rounded-lg hover:bg-[var(--secondary)] cursor-pointer">${ICONS.x}</button>
+          </div>
+
+          <form id="outgoing-form" class="space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="sm:col-span-2">
+                <label class="block text-xs font-medium mb-1" for="sub-name">Name *</label>
+                <input id="sub-name" type="text" required value="${esc(d.name)}" placeholder="e.g. Google Plan, Rent, Gym, Netflix" class="w-full rounded-lg px-3 py-2 text-sm" />
+              </div>
+
+              <div>
+                <label class="block text-xs font-medium mb-1" for="sub-scope">Category</label>
+                <select id="sub-scope" class="w-full rounded-lg px-3 py-2 text-xs font-medium">
+                  <option value="personal" ${d.scope === 'personal' ? 'selected' : ''}>Personal</option>
+                  <option value="business" ${d.scope === 'business' ? 'selected' : ''}>Business</option>
+                </select>
+              </div>
+
+              <div>
+                <label class="block text-xs font-medium mb-1" for="sub-necessity">Need or Want?</label>
+                <select id="sub-necessity" class="w-full rounded-lg px-3 py-2 text-xs font-medium">
+                  <option value="need" ${d.necessity === 'need' ? 'selected' : ''}>Non-Negotiable (Need)</option>
+                  <option value="want" ${d.necessity === 'want' ? 'selected' : ''}>Want (Discretionary)</option>
+                </select>
+              </div>
+
+              <div class="sm:col-span-2">
+                <label class="block text-xs font-medium mb-1" for="sub-purpose">What it's for</label>
+                <input id="sub-purpose" type="text" value="${esc(d.purpose)}" placeholder="Short calm note, e.g. Cloud drive & work email" class="w-full rounded-lg px-3 py-2 text-xs" />
+              </div>
+            </div>
+
+            <!-- When & How it's paid -->
+            <div class="p-3.5 rounded-xl surface-muted border border-[var(--border)] space-y-3">
+              <div class="text-xs font-semibold text-[var(--foreground)]">Schedule &amp; Payment Method</div>
+              <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                <div>
+                  <label class="block text-xs font-medium mb-1" for="sub-cycle">Frequency</label>
+                  <select id="sub-cycle" class="w-full rounded-lg px-3 py-2 text-xs">
+                    <option value="monthly" ${d.cycle === 'monthly' ? 'selected' : ''}>Monthly</option>
+                    <option value="yearly" ${d.cycle === 'yearly' ? 'selected' : ''}>Yearly</option>
+                    <option value="quarterly" ${d.cycle === 'quarterly' ? 'selected' : ''}>Quarterly</option>
+                    <option value="weekly" ${d.cycle === 'weekly' ? 'selected' : ''}>Weekly</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-xs font-medium mb-1" for="sub-day">Day it comes out</label>
+                  <input id="sub-day" type="number" min="1" max="31" value="${esc(d.billingDay)}" class="w-full rounded-lg px-3 py-2 text-xs tabular-nums" />
+                </div>
+                <div class="col-span-2 sm:col-span-1">
+                  <label class="block text-xs font-medium mb-1" for="sub-paymode">Auto or Manual?</label>
+                  <select id="sub-paymode" class="w-full rounded-lg px-3 py-2 text-xs font-medium">
+                    <option value="auto" ${d.payMode === 'auto' ? 'selected' : ''}>Auto-Pay (Card)</option>
+                    <option value="manual" ${d.payMode === 'manual' ? 'selected' : ''}>Manual Monthly</option>
+                  </select>
+                </div>
+              </div>
+
+              <div id="auto-card-row" class="${d.payMode === 'auto' ? '' : 'hidden'} space-y-2">
+                <div class="flex items-center justify-between">
+                  <label class="text-xs font-medium" for="sub-card">Linked Auto-Pay Card</label>
+                  <button id="btn-inline-add-card" type="button" class="text-xs text-[var(--primary)] hover:underline cursor-pointer">+ Quick add card</button>
+                </div>
+                <select id="sub-card" class="w-full rounded-lg px-3 py-2 text-xs">
+                  ${cardOptions || '<option value="">No cards added yet</option>'}
+                </select>
+                <div id="inline-card-creator" class="hidden grid grid-cols-3 gap-2 pt-1">
+                  <input id="new-card-name" type="text" placeholder="Card name (e.g. Chase)" class="rounded-lg px-2.5 py-1.5 text-xs col-span-2" />
+                  <input id="new-card-last4" type="text" maxlength="4" placeholder="Last 4" class="rounded-lg px-2.5 py-1.5 text-xs" />
+                </div>
+              </div>
+
+              <div id="manual-how-row" class="${d.payMode === 'manual' ? '' : 'hidden'}">
+                <label class="block text-xs font-medium mb-1" for="sub-manual-how">How I'll pay it each month</label>
+                <input id="sub-manual-how" type="text" value="${esc(d.manualHow)}" placeholder="e.g. Bank transfer from Monzo on payday, Portal invoice" class="w-full rounded-lg px-3 py-2 text-xs" />
+              </div>
+            </div>
+
+            <!-- 3-Tier Plan Structure -->
+            <div class="p-3.5 rounded-xl surface-muted border border-[var(--border)] space-y-3">
+              <div>
+                <div class="text-xs font-semibold text-[var(--foreground)]">Plan Tiers (Floor vs Current vs Ideal)</div>
+                <p class="text-xs text-[var(--muted-foreground)]">Leave Floor or Ideal blank to auto-fill from your Current price (or £0 for Wants).</p>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div class="p-2.5 rounded-lg bg-[var(--card)] border border-[var(--border)] space-y-2">
+                  <div class="text-xs font-semibold text-[var(--foreground)]">Current Plan *</div>
+                  <input id="sub-cur-amt" type="number" step="0.01" min="0" required value="${d.currentAmount === '' ? '' : esc(d.currentAmount)}" placeholder="Amount (${esc(state.currency)})" class="w-full rounded-lg px-2.5 py-1.5 text-xs tabular-nums" />
+                  <input id="sub-cur-tier" type="text" value="${esc(d.currentTierName)}" placeholder="Tier name (e.g. 2TB)" class="w-full rounded-lg px-2.5 py-1.5 text-xs" />
+                </div>
+
+                <div class="p-2.5 rounded-lg bg-[var(--card)] border border-[var(--border)] space-y-2">
+                  <div class="text-xs font-semibold text-[var(--success)]">Non-Neg Floor</div>
+                  <input id="sub-floor-amt" type="number" step="0.01" min="0" value="${d.floorAmount === '' ? '' : esc(d.floorAmount)}" placeholder="Auto (0 if Want)" class="w-full rounded-lg px-2.5 py-1.5 text-xs tabular-nums" />
+                  <input id="sub-floor-tier" type="text" value="${esc(d.floorTierName)}" placeholder="Low plan (e.g. 100GB)" class="w-full rounded-lg px-2.5 py-1.5 text-xs" />
+                </div>
+
+                <div class="p-2.5 rounded-lg bg-[var(--card)] border border-[var(--border)] space-y-2">
+                  <div class="text-xs font-semibold text-[var(--primary)]">Ideal Tier</div>
+                  <input id="sub-ideal-amt" type="number" step="0.01" min="0" value="${d.idealAmount === '' ? '' : esc(d.idealAmount)}" placeholder="Same as current" class="w-full rounded-lg px-2.5 py-1.5 text-xs tabular-nums" />
+                  <input id="sub-ideal-tier" type="text" value="${esc(d.idealTierName)}" placeholder="Dream tier (e.g. Max)" class="w-full rounded-lg px-2.5 py-1.5 text-xs" />
+                </div>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-end gap-2 pt-2">
+              <button id="m-cancel" type="button" class="text-xs font-medium px-4 py-2 rounded-lg border border-[var(--border)] hover:bg-[var(--secondary)] cursor-pointer">Cancel</button>
+              <button type="submit" class="text-xs font-semibold px-4 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer">${isEdit ? 'Save Changes' : 'Add Outgoing'}</button>
+            </div>
+          </form>
+        `, {
+          onMount: (panel) => {
+            panel.querySelector('#m-close').addEventListener('click', closeModal);
+            panel.querySelector('#m-cancel').addEventListener('click', closeModal);
+
+            const payModeEl = panel.querySelector('#sub-paymode');
+            const autoRow = panel.querySelector('#auto-card-row');
+            const manualRow = panel.querySelector('#manual-how-row');
+            payModeEl.addEventListener('change', () => {
+              const isAuto = payModeEl.value === 'auto';
+              autoRow.classList.toggle('hidden', !isAuto);
+              manualRow.classList.toggle('hidden', isAuto);
+            });
+
+            const inlineCreator = panel.querySelector('#inline-card-creator');
+            panel.querySelector('#btn-inline-add-card').addEventListener('click', () => {
+              inlineCreator.classList.toggle('hidden');
+            });
+
+            panel.querySelector('#outgoing-form').addEventListener('submit', (e) => {
+              e.preventDefault();
+              const name = panel.querySelector('#sub-name').value.trim();
+              if (!name) return;
+
+              const scope = panel.querySelector('#sub-scope').value;
+              const necessity = panel.querySelector('#sub-necessity').value;
+              const payMode = panel.querySelector('#sub-paymode').value;
+              let cardId = panel.querySelector('#sub-card').value;
+
+              const newCardName = panel.querySelector('#new-card-name').value.trim();
+              const newCardLast4 = panel.querySelector('#new-card-last4').value.trim() || '0000';
+              if (payMode === 'auto' && !inlineCreator.classList.contains('hidden') && newCardName) {
+                const created = {
+                  id: uid(),
+                  name: newCardName,
+                  last4: newCardLast4.slice(0, 4),
+                  scope,
+                  color: scope === 'business' ? '#10b981' : '#0ea5e9'
+                };
+                state.cards.push(created);
+                cardId = created.id;
+              }
+
+              const curAmt = parseFloat(panel.querySelector('#sub-cur-amt').value) || 0;
+              const rawFloor = panel.querySelector('#sub-floor-amt').value;
+              const rawIdeal = panel.querySelector('#sub-ideal-amt').value;
+
+              const floorAmt =
+                rawFloor !== '' ? parseFloat(rawFloor) || 0 : necessity === 'want' ? 0 : curAmt;
+              const idealAmt = rawIdeal !== '' ? parseFloat(rawIdeal) || 0 : curAmt;
+
+              const curTier = panel.querySelector('#sub-cur-tier').value.trim() || 'Current Plan';
+              const floorTier =
+                panel.querySelector('#sub-floor-tier').value.trim() ||
+                (floorAmt === 0 ? 'Pause / Cancel' : curTier);
+              const idealTier = panel.querySelector('#sub-ideal-tier').value.trim() || curTier;
+
+              const payload = {
+                id: d.id,
+                name,
+                scope,
+                necessity,
+                purpose: panel.querySelector('#sub-purpose').value.trim(),
+                cycle: panel.querySelector('#sub-cycle').value,
+                billingDay: Math.max(1, Math.min(31, parseInt(panel.querySelector('#sub-day').value, 10) || 1)),
+                payMode,
+                cardId: payMode === 'auto' ? cardId : '',
+                manualHow: payMode === 'manual' ? panel.querySelector('#sub-manual-how').value.trim() : '',
+                paidThisMonth: d.paidThisMonth || false,
+                floorTierName: floorTier,
+                floorAmount: floorAmt,
+                currentTierName: curTier,
+                currentAmount: curAmt,
+                idealTierName: idealTier,
+                idealAmount: idealAmt
+              };
+
+              if (isEdit) {
+                state.outgoings = state.outgoings.map((o) => (o.id === d.id ? payload : o));
+              } else {
+                state.outgoings.push(payload);
+              }
+              persistState();
+              closeModal();
+              render();
+              showToast(isEdit ? 'Outgoing updated' : 'Outgoing added');
+            });
+          }
+        });
+      };
+
+      // =========================================================================
+      // Modal: Add / Edit Investment / Purchase Item
+      // =========================================================================
+      const openInvestmentModal = (existing = null, defaults = {}) => {
+        const isEdit = Boolean(existing);
+        const d = existing || {
+          id: uid(),
+          scope: defaults.scope || (state.investScope === 'personal' ? 'personal' : 'business'),
+          priority: defaults.priority || 'non_negotiable',
+          order: 999,
+          name: '',
+          price: '',
+          overview: '',
+          link: '',
+          storeName: '',
+          loginUser: '',
+          loginSecret: '',
+          imageData: '',
+          quoteFileId: '',
+          quoteFileName: '',
+          quoteSupplier: '',
+          quoteRef: '',
+          quoteValidUntil: '',
+          purchased: false
+        };
+
+        let draftImage = d.imageData || '';
+        let draftQuoteFile = null; // New uploaded quote object
+        let clearExistingQuote = false;
+
+        openModal(`
+          <div class="flex items-center justify-between pb-3 border-b border-[var(--border)]">
+            <h2 class="text-base font-semibold">${isEdit ? 'Edit Purchase / Investment' : 'Add to Investment & Buy List'}</h2>
+            <button id="m-close" type="button" class="p-1.5 rounded-lg hover:bg-[var(--secondary)] cursor-pointer">${ICONS.x}</button>
+          </div>
+
+          <form id="invest-form" class="space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="sm:col-span-2">
+                <label class="block text-xs font-medium mb-1" for="inv-name">Item or Investment Name *</label>
+                <input id="inv-name" type="text" required value="${esc(d.name)}" placeholder="e.g. MacBook Pro, Amazon Desk Lamp, Custom Cabinet Quote" class="w-full rounded-lg px-3 py-2 text-sm" />
+              </div>
+
+              <div>
+                <label class="block text-xs font-medium mb-1" for="inv-price">Cost (${esc(state.currency)}) *</label>
+                <input id="inv-price" type="number" step="0.01" min="0" required value="${d.price === '' ? '' : esc(d.price)}" placeholder="0.00" class="w-full rounded-lg px-3 py-2 text-xs tabular-nums" />
+              </div>
+
+              <div>
+                <label class="block text-xs font-medium mb-1" for="inv-scope">List</label>
+                <select id="inv-scope" class="w-full rounded-lg px-3 py-2 text-xs font-medium">
+                  <option value="business" ${d.scope === 'business' ? 'selected' : ''}>1. Business</option>
+                  <option value="personal" ${d.scope === 'personal' ? 'selected' : ''}>2. Personal</option>
+                </select>
+              </div>
+
+              <div class="sm:col-span-2">
+                <label class="block text-xs font-medium mb-1" for="inv-priority">Priority Tier</label>
+                <select id="inv-priority" class="w-full rounded-lg px-3 py-2 text-xs font-medium">
+                  ${PRIORITIES.map(
+                    (p) => `<option value="${p.id}" ${d.priority === p.id ? 'selected' : ''}>${esc(p.label)} — ${esc(p.desc)}</option>`
+                  ).join('')}
+                </select>
+              </div>
+
+              <div class="sm:col-span-2">
+                <label class="block text-xs font-medium mb-1" for="inv-overview">Overview / Why I want it</label>
+                <textarea id="inv-overview" rows="2" placeholder="Specs, size, color, or why it matters..." class="w-full rounded-lg px-3 py-2 text-xs">${esc(d.overview)}</textarea>
+              </div>
+            </div>
+
+            <!-- Little Image Thumbnail -->
+            <div class="p-3.5 rounded-xl surface-muted border border-[var(--border)] space-y-2.5">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold text-[var(--foreground)]">Little Image Preview</span>
+                <span class="text-xs text-[var(--muted-foreground)]">Upload image or press Ctrl+V to paste screenshot</span>
+              </div>
+              <div class="flex items-center gap-3">
+                <div id="inv-img-preview" class="w-16 h-16 rounded-lg bg-[var(--card)] border border-[var(--border)] flex items-center justify-center overflow-hidden shrink-0 text-[var(--muted-foreground)]">
+                  ${draftImage ? `<img src="${esc(draftImage)}" alt="Preview" class="w-full h-full object-cover" />` : ICONS.image}
+                </div>
+                <div class="flex-1 space-y-2">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <label class="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)] hover:bg-[var(--secondary)] cursor-pointer">
+                      ${ICONS.upload}
+                      <span>Upload image</span>
+                      <input id="inv-img-file" type="file" accept="image/*" class="hidden" />
+                    </label>
+                    <button id="btn-clear-img" type="button" class="text-xs text-[var(--muted-foreground)] hover:text-[var(--error)] ${draftImage ? '' : 'hidden'} cursor-pointer">Remove image</button>
+                  </div>
+                  <input id="inv-img-url" type="url" placeholder="Or paste an image URL..." class="w-full rounded-lg px-2.5 py-1.5 text-xs" />
+                </div>
+              </div>
+            </div>
+
+            <!-- Online Link & Shop Login Details -->
+            <div class="p-3.5 rounded-xl surface-muted border border-[var(--border)] space-y-3">
+              <div class="text-xs font-semibold text-[var(--foreground)]">Online Link &amp; Shop Login (Ready to Buy)</div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div class="sm:col-span-2">
+                  <label class="block text-xs font-medium mb-1" for="inv-link">Product / Amazon / Shop Link</label>
+                  <input id="inv-link" type="text" value="${esc(d.link)}" placeholder="https://www.amazon.co.uk/..." class="w-full rounded-lg px-3 py-2 text-xs" />
+                </div>
+                <div>
+                  <label class="block text-xs font-medium mb-1" for="inv-store">Shop Name</label>
+                  <input id="inv-store" type="text" value="${esc(d.storeName)}" placeholder="Auto-detected from link (or custom)" class="w-full rounded-lg px-3 py-2 text-xs" />
+                </div>
+                <div>
+                  <label class="block text-xs font-medium mb-1" for="inv-login-user">Login Email / Username</label>
+                  <input id="inv-login-user" type="text" value="${esc(d.loginUser)}" placeholder="you@email.com" class="w-full rounded-lg px-3 py-2 text-xs" />
+                </div>
+                <div class="sm:col-span-2">
+                  <label class="block text-xs font-medium mb-1" for="inv-login-secret">Password / Account Hint</label>
+                  <input id="inv-login-secret" type="text" value="${esc(d.loginSecret)}" placeholder="Password or hint (kept locally on your device)" class="w-full rounded-lg px-3 py-2 text-xs" />
+                </div>
+              </div>
+            </div>
+
+            <!-- Custom Quote Upload -->
+            <div class="p-3.5 rounded-xl surface-muted border border-[var(--border)] space-y-3">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold text-[var(--foreground)]">Custom Quote Upload</span>
+                <span class="text-xs text-[var(--muted-foreground)]">PDF, Image, or Text quote</span>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <label class="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)] hover:bg-[var(--secondary)] cursor-pointer">
+                  ${ICONS.fileText}
+                  <span>Upload Quote File</span>
+                  <input id="inv-quote-file" type="file" accept=".pdf,image/*,.txt,.csv" class="hidden" />
+                </label>
+                <span id="inv-quote-status" class="text-xs text-[var(--muted-foreground)]">${
+                  d.quoteFileName ? esc(d.quoteFileName) : 'No quote file uploaded'
+                }</span>
+                <button id="btn-clear-quote" type="button" class="text-xs text-[var(--muted-foreground)] hover:text-[var(--error)] ${
+                  d.quoteFileId ? '' : 'hidden'
+                } cursor-pointer">Remove</button>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <input id="inv-q-supplier" type="text" value="${esc(d.quoteSupplier)}" placeholder="Supplier name" class="rounded-lg px-2.5 py-1.5 text-xs" />
+                <input id="inv-q-ref" type="text" value="${esc(d.quoteRef)}" placeholder="Quote # Ref" class="rounded-lg px-2.5 py-1.5 text-xs" />
+                <input id="inv-q-valid" type="date" value="${esc(d.quoteValidUntil)}" title="Quote valid until" class="rounded-lg px-2.5 py-1.5 text-xs" />
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between pt-2">
+              ${
+                isEdit
+                  ? `<button id="btn-inv-del" type="button" class="text-xs font-medium text-[var(--error)] hover:underline cursor-pointer">Delete item</button>`
+                  : `<span></span>`
+              }
+              <div class="flex items-center gap-2">
+                <button id="m-cancel" type="button" class="text-xs font-medium px-4 py-2 rounded-lg border border-[var(--border)] hover:bg-[var(--secondary)] cursor-pointer">Cancel</button>
+                <button type="submit" class="text-xs font-semibold px-4 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer">${isEdit ? 'Save Changes' : 'Add to List'}</button>
+              </div>
+            </div>
+          </form>
+        `, {
+          onMount: (panel) => {
+            panel.querySelector('#m-close').addEventListener('click', closeModal);
+            panel.querySelector('#m-cancel').addEventListener('click', closeModal);
+
+            const imgPreview = panel.querySelector('#inv-img-preview');
+            const clearImgBtn = panel.querySelector('#btn-clear-img');
+            const imgUrlInput = panel.querySelector('#inv-img-url');
+            const updateThumb = (src) => {
+              draftImage = src;
+              if (src) {
+                imgPreview.innerHTML = `<img src="${esc(src)}" alt="Preview" class="w-full h-full object-cover" />`;
+                clearImgBtn.classList.remove('hidden');
+              } else {
+                imgPreview.innerHTML = ICONS.image;
+                clearImgBtn.classList.add('hidden');
+              }
+            };
+
+            panel.querySelector('#inv-img-file').addEventListener('change', async (e) => {
+              const file = e.target.files && e.target.files[0];
+              if (!file) return;
+              try {
+                const compressed = await compressImageFile(file);
+                updateThumb(compressed);
+                showToast('Thumbnail image ready');
+              } catch {
+                showToast('Could not read image file');
+              }
+            });
+
+            imgUrlInput.addEventListener('change', () => {
+              const u = safeUrl(imgUrlInput.value);
+              if (u) updateThumb(u);
+            });
+
+            clearImgBtn.addEventListener('click', () => {
+              imgUrlInput.value = '';
+              updateThumb('');
+            });
+
+            // Clipboard screenshot paste support (ADHD zero-friction image adding!)
+            activePasteHandler = async (e) => {
+              const items = e.clipboardData && e.clipboardData.items;
+              if (!items) return;
+              for (const clip of items) {
+                if (clip.type.startsWith('image/')) {
+                  const file = clip.getAsFile();
+                  if (file) {
+                    try {
+                      const compressed = await compressImageFile(file);
+                      updateThumb(compressed);
+                      showToast('Pasted image thumbnail!');
+                    } catch {
+                      // ignore
+                    }
+                    break;
+                  }
+                }
+              }
+            };
+            window.addEventListener('paste', activePasteHandler);
+
+            // Auto-fill store name when URL changes
+            const linkEl = panel.querySelector('#inv-link');
+            const storeEl = panel.querySelector('#inv-store');
+            linkEl.addEventListener('blur', () => {
+              if (!storeEl.value.trim()) {
+                const detected = detectStoreLabel(linkEl.value);
+                if (detected) storeEl.value = detected;
+              }
+            });
+
+            // Quote file handling
+            const quoteStatus = panel.querySelector('#inv-quote-status');
+            const clearQuoteBtn = panel.querySelector('#btn-clear-quote');
+            panel.querySelector('#inv-quote-file').addEventListener('change', async (e) => {
+              const file = e.target.files && e.target.files[0];
+              if (!file) return;
+              if (file.size > 8 * 1024 * 1024) {
+                showToast('Please keep quote files under 8MB');
+                return;
+              }
+              try {
+                const dataUrl = await readFileAsDataUrl(file);
+                draftQuoteFile = {
+                  name: file.name,
+                  type: file.type || 'application/octet-stream',
+                  size: file.size,
+                  dataUrl
+                };
+                clearExistingQuote = false;
+                quoteStatus.textContent = `${file.name} (${Math.max(1, Math.round(file.size / 1024))} KB)`;
+                clearQuoteBtn.classList.remove('hidden');
+              } catch {
+                showToast('Failed to read quote file');
+              }
+            });
+
+            clearQuoteBtn.addEventListener('click', () => {
+              draftQuoteFile = null;
+              clearExistingQuote = true;
+              quoteStatus.textContent = 'No quote file uploaded';
+              clearQuoteBtn.classList.add('hidden');
+            });
+
+            if (isEdit) {
+              panel.querySelector('#btn-inv-del').addEventListener('click', async () => {
+                if (d.quoteFileId) await deleteQuoteFile(d.quoteFileId);
+                state.investments = state.investments.filter((i) => i.id !== d.id);
+                persistState();
+                closeModal();
+                render();
+                showToast('Item deleted');
+              });
+            }
+
+            panel.querySelector('#invest-form').addEventListener('submit', async (e) => {
+              e.preventDefault();
+              const name = panel.querySelector('#inv-name').value.trim();
+              if (!name) return;
+
+              let quoteFileId = clearExistingQuote ? '' : d.quoteFileId;
+              let quoteFileName = clearExistingQuote ? '' : d.quoteFileName;
+
+              if (clearExistingQuote && d.quoteFileId) {
+                await deleteQuoteFile(d.quoteFileId);
+              }
+              if (draftQuoteFile) {
+                quoteFileId = 'q_' + uid();
+                quoteFileName = draftQuoteFile.name;
+                await saveQuoteFile(quoteFileId, draftQuoteFile);
+              }
+
+              const newScope = panel.querySelector('#inv-scope').value;
+              const newPriority = panel.querySelector('#inv-priority').value;
+              const rawLink = panel.querySelector('#inv-link').value.trim();
+
+              let orderVal = d.order;
+              if (!isEdit || d.scope !== newScope || d.priority !== newPriority) {
+                const bucket = getBucketItems(newScope, newPriority);
+                orderVal = bucket.length + 1;
+              }
+
+              const payload = {
+                id: d.id,
+                scope: newScope,
+                priority: newPriority,
+                order: orderVal,
+                name,
+                price: parseFloat(panel.querySelector('#inv-price').value) || 0,
+                overview: panel.querySelector('#inv-overview').value.trim(),
+                link: rawLink,
+                storeName: panel.querySelector('#inv-store').value.trim() || detectStoreLabel(rawLink),
+                loginUser: panel.querySelector('#inv-login-user').value.trim(),
+                loginSecret: panel.querySelector('#inv-login-secret').value.trim(),
+                imageData: draftImage,
+                quoteFileId,
+                quoteFileName,
+                quoteSupplier: panel.querySelector('#inv-q-supplier').value.trim(),
+                quoteRef: panel.querySelector('#inv-q-ref').value.trim(),
+                quoteValidUntil: panel.querySelector('#inv-q-valid').value,
+                purchased: d.purchased || false
+              };
+
+              if (isEdit) {
+                state.investments = state.investments.map((i) => (i.id === d.id ? payload : i));
+                if (d.scope !== newScope || d.priority !== newPriority) {
+                  normalizeOrders(d.scope, d.priority);
+                }
+              } else {
+                state.investments.push(payload);
+              }
+              normalizeOrders(newScope, newPriority);
+              persistState();
+              closeModal();
+              render();
+              showToast(isEdit ? 'Item saved' : 'Added to buy list');
+            });
+          }
+        });
+      };
+
+      // =========================================================================
+      // Modal: Custom Quote Viewer
+      // =========================================================================
+      const openQuoteModal = async (item) => {
+        const fileObj = item.quoteFileId ? await loadQuoteFile(item.quoteFileId) : null;
+
+        let previewHtml = `<p class="text-xs text-[var(--muted-foreground)]">No file attached — showing quote metadata.</p>`;
+        if (fileObj && fileObj.dataUrl) {
+          if (fileObj.type && fileObj.type.startsWith('image/')) {
+            previewHtml = `<img src="${esc(fileObj.dataUrl)}" alt="Quote" class="max-h-[55vh] mx-auto rounded-lg object-contain" />`;
+          } else if (fileObj.type === 'application/pdf') {
+            previewHtml = `<iframe src="${esc(fileObj.dataUrl)}" class="w-full h-[55vh] rounded-lg border border-[var(--border)] bg-white" title="Quote PDF"></iframe>`;
+          } else if (fileObj.dataUrl.startsWith('data:text/')) {
+            const decoded = decodeURIComponent(fileObj.dataUrl.split(',')[1] || '');
+            previewHtml = `<pre class="text-xs font-mono whitespace-pre-wrap p-3.5 rounded-lg bg-[var(--background)] border border-[var(--border)] overflow-x-auto text-[var(--foreground)]">${esc(decoded)}</pre>`;
+          } else {
+            previewHtml = `<p class="text-xs text-[var(--foreground)]">Attached file: <strong>${esc(fileObj.name)}</strong></p>`;
+          }
+        }
+
+        openModal(`
+          <div class="flex items-center justify-between pb-3 border-b border-[var(--border)]">
+            <div>
+              <h2 class="text-base font-semibold">${esc(item.name)} — Custom Quote</h2>
+              <p class="text-xs text-[var(--muted-foreground)]">
+                ${item.quoteSupplier ? `Supplier: ${esc(item.quoteSupplier)} · ` : ''}
+                ${item.quoteRef ? `Ref: #${esc(item.quoteRef)} · ` : ''}
+                ${item.quoteValidUntil ? `Valid until: ${esc(item.quoteValidUntil)}` : ''}
+              </p>
+            </div>
+            <button id="m-close" type="button" class="p-1.5 rounded-lg hover:bg-[var(--secondary)] cursor-pointer">${ICONS.x}</button>
+          </div>
+          <div class="space-y-3">
+            ${previewHtml}
+          </div>
+          <div class="flex items-center justify-between pt-2">
+            <span class="text-sm font-semibold tabular-nums">Quoted: ${formatMoney(item.price)}</span>
+            <div class="flex items-center gap-2">
+              ${
+                fileObj && fileObj.dataUrl
+                  ? `<a href="${esc(fileObj.dataUrl)}" download="${esc(fileObj.name || 'quote')}" class="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">
+                      ${ICONS.backup} Download Quote
+                    </a>`
+                  : ''
+              }
+              <button id="m-done" type="button" class="text-xs font-medium px-3.5 py-2 rounded-lg border border-[var(--border)] hover:bg-[var(--secondary)] cursor-pointer">Close</button>
+            </div>
+          </div>
+        `, {
+          onMount: (panel) => {
+            panel.querySelector('#m-close').addEventListener('click', closeModal);
+            panel.querySelector('#m-done').addEventListener('click', closeModal);
+          }
+        });
+      };
+
+      // =========================================================================
+      // Modal: Cards & Payment Methods Manager
+      // =========================================================================
+      const openCardsModal = () => {
+        const renderCardsContent = (panel) => {
+          const cardAutoMap = new Map();
+          for (const sub of state.outgoings || []) {
+            if (sub.payMode === 'auto' && sub.cardId) {
+              const arr = cardAutoMap.get(sub.cardId) || [];
+              arr.push(sub);
+              cardAutoMap.set(sub.cardId, arr);
+            }
+          }
+
+          panel.innerHTML = `
+            <div class="flex items-center justify-between pb-3 border-b border-[var(--border)]">
+              <div>
+                <h2 class="text-base font-semibold">Cards &amp; Auto-Pay Accounts</h2>
+                <p class="text-xs text-[var(--muted-foreground)]">See exactly how much auto-pay goes onto each card every month.</p>
+              </div>
+              <button id="m-close" type="button" class="p-1.5 rounded-lg hover:bg-[var(--secondary)] cursor-pointer">${ICONS.x}</button>
+            </div>
+
+            <div class="space-y-2.5">
+              ${(state.cards || [])
+                .map((c) => {
+                  const linked = cardAutoMap.get(c.id) || [];
+                  const total = linked.reduce((acc, s) => acc + toMonthly(s.currentAmount, s.cycle), 0);
+                  return `
+                    <div class="p-3 rounded-xl surface-muted border border-[var(--border)] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div class="space-y-1">
+                        <div class="flex items-center gap-2">
+                          <span class="w-3 h-3 rounded-full shrink-0" style="background:${esc(c.color || '#64748b')}"></span>
+                          <span class="text-sm font-semibold">${esc(c.name)}</span>
+                          <span class="text-xs text-[var(--muted-foreground)] font-mono">••${esc(c.last4)}</span>
+                          <span class="text-xs px-2 py-0.5 rounded-md bg-[var(--card)] border border-[var(--border)]">${c.scope === 'business' ? 'Business' : 'Personal'}</span>
+                        </div>
+                        <p class="text-xs text-[var(--muted-foreground)]">
+                          ${
+                            linked.length > 0
+                              ? `${linked.length} auto sub${linked.length > 1 ? 's' : ''}: ${linked.map((l) => esc(l.name)).join(', ')}`
+                              : 'No auto-pay subs linked yet'
+                          }
+                        </p>
+                      </div>
+                      <div class="flex items-center gap-3">
+                        <span class="text-sm font-semibold tabular-nums">${formatMoney(total)}/mo</span>
+                        <button type="button" data-del-card="${esc(c.id)}" class="p-1.5 rounded-lg text-[var(--muted-foreground)] hover:text-[var(--error)] hover:bg-[var(--card)] cursor-pointer" title="Remove card">${ICONS.trash}</button>
+                      </div>
+                    </div>
+                  `;
+                })
+                .join('')}
+            </div>
+
+            <form id="add-card-form" class="p-3.5 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-3">
+              <div class="text-xs font-semibold">Add Card or Bank Account</div>
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <input id="c-name" type="text" required placeholder="Card / Bank name" class="col-span-2 rounded-lg px-2.5 py-2 text-xs" />
+                <input id="c-last4" type="text" maxlength="4" required placeholder="Last 4" class="rounded-lg px-2.5 py-2 text-xs font-mono" />
+                <select id="c-scope" class="rounded-lg px-2.5 py-2 text-xs">
+                  <option value="personal">Personal</option>
+                  <option value="business">Business</option>
+                </select>
+              </div>
+              <div class="flex items-center justify-between">
+                <label class="inline-flex items-center gap-2 text-xs text-[var(--muted-foreground)]">
+                  Tag Color:
+                  <input id="c-color" type="color" value="#0ea5e9" class="w-7 h-7 rounded cursor-pointer border-0 p-0 bg-transparent" />
+                </label>
+                <button type="submit" class="text-xs font-semibold px-3.5 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer">Add Card</button>
+              </div>
+            </form>
+          `;
+
+          panel.querySelector('#m-close').addEventListener('click', closeModal);
+          panel.querySelectorAll('[data-del-card]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              const cid = btn.dataset.delCard;
+              state.cards = state.cards.filter((c) => c.id !== cid);
+              state.outgoings = state.outgoings.map((o) => (o.cardId === cid ? { ...o, cardId: '' } : o));
+              persistState();
+              renderCardsContent(panel);
+              render();
+            });
+          });
+          panel.querySelector('#add-card-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const name = panel.querySelector('#c-name').value.trim();
+            const last4 = panel.querySelector('#c-last4').value.trim();
+            if (!name) return;
+            state.cards.push({
+              id: uid(),
+              name,
+              last4: last4.slice(0, 4) || '0000',
+              scope: panel.querySelector('#c-scope').value,
+              color: panel.querySelector('#c-color').value || '#0ea5e9'
+            });
+            persistState();
+            renderCardsContent(panel);
+            render();
+            showToast('Card added');
+          });
+        };
+
+        openModal('', { onMount: renderCardsContent });
+      };
+
+      // =========================================================================
+      // Modal: Backup / Import / Start Fresh
+      // =========================================================================
+      const openBackupModal = () => {
+        openModal(`
+          <div class="flex items-center justify-between pb-3 border-b border-[var(--border)]">
+            <h2 class="text-base font-semibold">Backup, Restore &amp; Reset</h2>
+            <button id="m-close" type="button" class="p-1.5 rounded-lg hover:bg-[var(--secondary)] cursor-pointer">${ICONS.x}</button>
+          </div>
+
+          <div class="space-y-3 text-xs">
+            <div class="p-3.5 rounded-xl surface-muted border border-[var(--border)] space-y-2">
+              <div class="font-semibold text-[var(--foreground)]">Save a Copy (JSON Backup)</div>
+              <p class="text-[var(--muted-foreground)]">Exports your subscriptions, tiers, cards, buy list, shop logins, thumbnails, and quotes into one portable file.</p>
+              <div class="flex flex-wrap gap-2 pt-1">
+                <button id="btn-export-json" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold hover:opacity-90 cursor-pointer">
+                  ${ICONS.backup} Export Backup (.json)
+                </button>
+                <label class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[var(--card)] border border-[var(--border)] font-medium hover:bg-[var(--secondary)] cursor-pointer">
+                  ${ICONS.upload} Import Backup (.json)
+                  <input id="input-import-json" type="file" accept=".json" class="hidden" />
+                </label>
+              </div>
+            </div>
+
+            <div class="p-3.5 rounded-xl surface-muted border border-[var(--border)] space-y-2">
+              <div class="font-semibold text-[var(--foreground)]">Start Fresh or Restore Samples</div>
+              <p class="text-[var(--muted-foreground)]">Clear the starter examples whenever you're ready to enter your own real outgoings &amp; list.</p>
+              <div class="flex flex-wrap gap-2 pt-1">
+                <button id="btn-clear-all" type="button" class="px-3.5 py-2 rounded-lg border border-[var(--border)] bg-[var(--card)] text-[var(--error)] font-medium hover:bg-[var(--secondary)] cursor-pointer">
+                  Clear Items (Start Blank)
+                </button>
+                <button id="btn-reset-samples" type="button" class="px-3.5 py-2 rounded-lg border border-[var(--border)] bg-[var(--card)] font-medium hover:bg-[var(--secondary)] cursor-pointer">
+                  Restore Example Data
+                </button>
+              </div>
+            </div>
+          </div>
+        `, {
+          maxWidth: 'max-w-lg',
+          onMount: (panel) => {
+            panel.querySelector('#m-close').addEventListener('click', closeModal);
+
+            panel.querySelector('#btn-export-json').addEventListener('click', async () => {
+              const attachedQuotes = {};
+              for (const inv of state.investments || []) {
+                if (inv.quoteFileId) {
+                  const q = await loadQuoteFile(inv.quoteFileId);
+                  if (q) attachedQuotes[inv.quoteFileId] = q;
+                }
+              }
+              const bundle = { version: 1, exportedAt: new Date().toISOString(), state, quotes: attachedQuotes };
+              const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = `steadyflow-backup-${new Date().toISOString().slice(0, 10)}.json`;
+              a.click();
+              URL.revokeObjectURL(url);
+              showToast('Backup exported');
+            });
+
+            panel.querySelector('#input-import-json').addEventListener('change', async (e) => {
+              const file = e.target.files && e.target.files[0];
+              if (!file) return;
+              try {
+                const text = await file.text();
+                const parsed = JSON.parse(text);
+                if (parsed && parsed.state && Array.isArray(parsed.state.outgoings)) {
+                  state = parsed.state;
+                  if (parsed.quotes) {
+                    for (const [qid, qobj] of Object.entries(parsed.quotes)) {
+                      await saveQuoteFile(qid, qobj);
+                    }
+                  }
+                  persistState();
+                  closeModal();
+                  render();
+                  showToast('Backup restored');
+                } else {
+                  showToast('Invalid backup format');
+                }
+              } catch {
+                showToast('Could not read backup file');
+              }
+            });
+
+            panel.querySelector('#btn-clear-all').addEventListener('click', () => {
+              state.outgoings = [];
+              state.investments = [];
+              persistState();
+              closeModal();
+              render();
+              showToast('Cleared — ready for your own items');
+            });
+
+            panel.querySelector('#btn-reset-samples').addEventListener('click', async () => {
+              state = createDefaultData();
+              await ensureSampleQuote();
+              persistState();
+              closeModal();
+              render();
+              showToast('Example data restored');
+            });
+          }
+        });
+      };
+
+      // =========================================================================
+      // Programmatic Client API (window.SteadyFlowAPI) & postMessage Bridge
+      // =========================================================================
+      const buildSummaryData = () => {
+        const out = state.outgoings || [];
+        const allTotals = computeOutgoingTotals(out);
+        const personalTotals = computeOutgoingTotals(out.filter((o) => o.scope === 'personal'));
+        const bizTotals = computeOutgoingTotals(out.filter((o) => o.scope === 'business'));
+        const byCard = (state.cards || []).map((c) => {
+          const linked = out.filter((o) => o.payMode === 'auto' && o.cardId === c.id);
+          return {
+            id: c.id,
+            name: c.name,
+            last4: c.last4,
+            scope: c.scope,
+            monthlyCurrent: Number(linked.reduce((acc, o) => acc + toMonthly(o.currentAmount, o.cycle), 0).toFixed(2)),
+            monthlyFloor: Number(linked.reduce((acc, o) => acc + toMonthly(o.floorAmount, o.cycle), 0).toFixed(2)),
+            count: linked.length
+          };
+        });
+        const invActive = (state.investments || []).filter((i) => !i.purchased);
+        const invSummary = {};
+        for (const sc of ['business', 'personal']) {
+          invSummary[sc] = {};
+          for (const p of PRIORITIES) {
+            const list = invActive.filter((i) => i.scope === sc && i.priority === p.id);
+            invSummary[sc][p.id] = {
+              count: list.length,
+              total: Number(list.reduce((acc, i) => acc + (Number(i.price) || 0), 0).toFixed(2))
+            };
+          }
+        }
+        return {
+          currency: state.currency,
+          monthlyOutgoings: {
+            all: {
+              floor: Number(allTotals.floor.toFixed(2)),
+              current: Number(allTotals.current.toFixed(2)),
+              ideal: Number(allTotals.ideal.toFixed(2)),
+              manualUnpaidCount: allTotals.manualUnpaidCount,
+              manualUnpaidTotal: Number(allTotals.manualUnpaidTotal.toFixed(2))
+            },
+            personal: {
+              floor: Number(personalTotals.floor.toFixed(2)),
+              current: Number(personalTotals.current.toFixed(2)),
+              ideal: Number(personalTotals.ideal.toFixed(2))
+            },
+            business: {
+              floor: Number(bizTotals.floor.toFixed(2)),
+              current: Number(bizTotals.current.toFixed(2)),
+              ideal: Number(bizTotals.ideal.toFixed(2))
+            }
+          },
+          byCard,
+          investments: invSummary
+        };
+      };
+
+      const exportContextForAI = ({ includeLogins = !apiConfig.redactLogins } = {}) => {
+        const summary = buildSummaryData();
+        const outgoings = (state.outgoings || []).map((o) => {
+          const c = o.payMode === 'auto' ? getCardById(o.cardId) : null;
+          return {
+            id: o.id,
+            name: o.name,
+            scope: o.scope,
+            necessity: o.necessity,
+            purpose: o.purpose,
+            cycle: o.cycle,
+            billingDay: o.billingDay,
+            payMode: o.payMode,
+            card: c ? `${c.name} (••${c.last4})` : null,
+            manualHow: o.payMode === 'manual' ? o.manualHow : null,
+            paidThisMonth: o.payMode === 'manual' ? Boolean(o.paidThisMonth) : null,
+            tiers: {
+              floor: { name: o.floorTierName, amount: o.floorAmount },
+              current: { name: o.currentTierName, amount: o.currentAmount },
+              ideal: { name: o.idealTierName, amount: o.idealAmount }
+            }
+          };
+        });
+        const investments = (state.investments || [])
+          .filter((i) => !i.purchased)
+          .map((i) => {
+            const base = {
+              id: i.id,
+              scope: i.scope,
+              priority: i.priority,
+              order: i.order,
+              name: i.name,
+              price: i.price,
+              overview: i.overview,
+              storeName: i.storeName,
+              link: i.link || null,
+              hasQuote: Boolean(i.quoteFileId || i.quoteRef || i.quoteSupplier),
+              quoteRef: i.quoteRef || null
+            };
+            if (includeLogins) {
+              base.loginUser = i.loginUser || null;
+              base.loginSecret = i.loginSecret || null;
+            }
+            return base;
+          });
+        return { summary, outgoings, investments };
+      };
+
+      const callConfiguredAI = async (userPrompt) => {
+        const contextPayload = exportContextForAI();
+        const systemMsg =
+          'You are a calm, practical financial organizer helping an ADHD user manage business and personal outgoings, subscription tiers (Floor vs Current vs Ideal), card vs manual payments, and prioritized investments. Be concise, encouraging, and concrete. Use the provided JSON snapshot.';
+        const fullUserMsg = `Current SteadyFlow Snapshot:\n${JSON.stringify(contextPayload, null, 2)}\n\nUser Question: ${userPrompt}`;
+
+        const provider = apiConfig.provider || 'proxy';
+        const endpoint = (apiConfig.endpoint || '').trim();
+        if (!endpoint) throw new Error('No AI endpoint configured.');
+
+        if (provider === 'proxy') {
+          const headers = { 'Content-Type': 'application/json' };
+          if (apiConfig.apiKey) headers['x-api-key'] = apiConfig.apiKey;
+          const res = await fetch(endpoint, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({ prompt: userPrompt, system: systemMsg, context: contextPayload, model: apiConfig.model })
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+          return data.reply || data.text || JSON.stringify(data);
+        }
+
+        if (provider === 'openai' || provider === 'ollama') {
+          const headers = { 'Content-Type': 'application/json' };
+          if (apiConfig.apiKey) headers['Authorization'] = `Bearer ${apiConfig.apiKey}`;
+          const res = await fetch(endpoint, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+              model: apiConfig.model || 'gpt-4o-mini',
+              messages: [
+                { role: 'system', content: systemMsg },
+                { role: 'user', content: fullUserMsg }
+              ]
+            })
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error((data.error && data.error.message) || `HTTP ${res.status}`);
+          return (data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content) || JSON.stringify(data);
+        }
+
+        if (provider === 'gemini') {
+          if (!apiConfig.apiKey) throw new Error('Gemini API key is required.');
+          const url = endpoint.includes('key=')
+            ? endpoint
+            : `${endpoint}${endpoint.includes('?') ? '&' : '?'}key=${encodeURIComponent(apiConfig.apiKey)}`;
+          const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: systemMsg }] },
+              contents: [{ role: 'user', parts: [{ text: fullUserMsg }] }]
+            })
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error((data.error && data.error.message) || `HTTP ${res.status}`);
+          return (
+            (data.candidates &&
+              data.candidates[0] &&
+              data.candidates[0].content &&
+              data.candidates[0].content.parts &&
+              data.candidates[0].content.parts.map((p) => p.text).join('')) ||
+            JSON.stringify(data)
+          );
+        }
+
+        if (provider === 'anthropic') {
+          if (!apiConfig.apiKey) throw new Error('Anthropic API key is required.');
+          const res = await fetch(endpoint, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-api-key': apiConfig.apiKey,
+              'anthropic-version': '2023-06-01',
+              'anthropic-dangerous-direct-browser-access': 'true'
+            },
+            body: JSON.stringify({
+              model: apiConfig.model || 'claude-3-5-sonnet-latest',
+              max_tokens: 1024,
+              system: systemMsg,
+              messages: [{ role: 'user', content: fullUserMsg }]
+            })
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error((data.error && data.error.message) || `HTTP ${res.status}`);
+          return (data.content && data.content.map((c) => c.text).join('')) || JSON.stringify(data);
+        }
+
+        throw new Error('Unsupported AI provider.');
+      };
+
+      window.SteadyFlowAPI = {
+        version: '1.0.0',
+        getSummary: () => buildSummaryData(),
+        getState: () => JSON.parse(JSON.stringify(state)),
+        exportContextForAI: (opts) => exportContextForAI(opts),
+        outgoings: {
+          list: (filter = {}) =>
+            (state.outgoings || []).filter((o) => {
+              if (filter.scope && o.scope !== filter.scope) return false;
+              if (filter.necessity && o.necessity !== filter.necessity) return false;
+              if (filter.payMode && o.payMode !== filter.payMode) return false;
+              return true;
+            }),
+          add: (item) => {
+            const next = {
+              id: uid(),
+              name: String(item.name || 'Untitled'),
+              scope: item.scope === 'business' ? 'business' : 'personal',
+              necessity: item.necessity === 'want' ? 'want' : 'need',
+              purpose: String(item.purpose || ''),
+              cycle: item.cycle || 'monthly',
+              billingDay: Number(item.billingDay) || 1,
+              payMode: item.payMode === 'manual' ? 'manual' : 'auto',
+              cardId: item.cardId || '',
+              manualHow: String(item.manualHow || ''),
+              paidThisMonth: Boolean(item.paidThisMonth),
+              floorTierName: String(item.floorTierName || 'Base'),
+              floorAmount: Number(item.floorAmount ?? item.currentAmount ?? 0),
+              currentTierName: String(item.currentTierName || 'Current'),
+              currentAmount: Number(item.currentAmount ?? 0),
+              idealTierName: String(item.idealTierName || 'Ideal'),
+              idealAmount: Number(item.idealAmount ?? item.currentAmount ?? 0)
+            };
+            state.outgoings.push(next);
+            persistState('api:outgoings.add');
+            render();
+            return next;
+          },
+          update: (id, patch) => {
+            let updated = null;
+            state.outgoings = state.outgoings.map((o) => {
+              if (o.id !== id) return o;
+              updated = { ...o, ...patch, id: o.id };
+              return updated;
+            });
+            if (updated) {
+              persistState('api:outgoings.update');
+              render();
+            }
+            return updated;
+          },
+          remove: (id) => {
+            const before = state.outgoings.length;
+            state.outgoings = state.outgoings.filter((o) => o.id !== id);
+            if (state.outgoings.length !== before) {
+              persistState('api:outgoings.remove');
+              render();
+              return true;
+            }
+            return false;
+          },
+          markPaid: (id, paid = true) => window.SteadyFlowAPI.outgoings.update(id, { paidThisMonth: Boolean(paid) }),
+          setTier: (id, tierKey) => {
+            const found = state.outgoings.find((o) => o.id === id);
+            if (!found) return null;
+            if (tierKey === 'floor') {
+              return window.SteadyFlowAPI.outgoings.update(id, { currentTierName: found.floorTierName, currentAmount: found.floorAmount });
+            }
+            if (tierKey === 'ideal') {
+              return window.SteadyFlowAPI.outgoings.update(id, { currentTierName: found.idealTierName, currentAmount: found.idealAmount });
+            }
+            return found;
+          }
+        },
+        investments: {
+          list: (filter = {}) =>
+            (state.investments || []).filter((i) => {
+              if (filter.scope && i.scope !== filter.scope) return false;
+              if (filter.priority && i.priority !== filter.priority) return false;
+              if (typeof filter.purchased === 'boolean' && Boolean(i.purchased) !== filter.purchased) return false;
+              return true;
+            }),
+          add: (item) => {
+            const scope = item.scope === 'personal' ? 'personal' : 'business';
+            const priority = PRIORITIES.some((p) => p.id === item.priority) ? item.priority : 'want';
+            const bucket = getBucketItems(scope, priority);
+            const next = {
+              id: uid(),
+              scope,
+              priority,
+              order: bucket.length + 1,
+              name: String(item.name || 'Untitled Item'),
+              price: Number(item.price) || 0,
+              overview: String(item.overview || ''),
+              link: String(item.link || ''),
+              storeName: String(item.storeName || detectStoreLabel(item.link || '')),
+              loginUser: String(item.loginUser || ''),
+              loginSecret: String(item.loginSecret || ''),
+              imageData: String(item.imageData || ''),
+              quoteFileId: '',
+              quoteFileName: '',
+              quoteSupplier: String(item.quoteSupplier || ''),
+              quoteRef: String(item.quoteRef || ''),
+              quoteValidUntil: String(item.quoteValidUntil || ''),
+              purchased: false
+            };
+            state.investments.push(next);
+            normalizeOrders(scope, priority);
+            persistState('api:investments.add');
+            render();
+            return next;
+          },
+          prioritize: (id, priority, order = null) => {
+            const found = state.investments.find((i) => i.id === id);
+            if (!found) return null;
+            const validPrio = PRIORITIES.some((p) => p.id === priority) ? priority : found.priority;
+            moveInvestmentToTarget(id, found.scope, validPrio, order !== null ? Math.max(0, Number(order) - 1) : null);
+            return state.investments.find((i) => i.id === id);
+          },
+          markPurchased: (id, purchased = true) => {
+            let updated = null;
+            state.investments = state.investments.map((i) => {
+              if (i.id !== id) return i;
+              updated = { ...i, purchased: Boolean(purchased) };
+              return updated;
+            });
+            if (updated) {
+              persistState('api:investments.markPurchased');
+              render();
+            }
+            return updated;
+          },
+          remove: (id) => {
+            const before = state.investments.length;
+            state.investments = state.investments.filter((i) => i.id !== id);
+            if (state.investments.length !== before) {
+              persistState('api:investments.remove');
+              render();
+              return true;
+            }
+            return false;
+          }
+        },
+        cards: {
+          list: () => JSON.parse(JSON.stringify(state.cards || [])),
+          add: (card) => {
+            const created = {
+              id: uid(),
+              name: String(card.name || 'Card'),
+              last4: String(card.last4 || '0000').slice(0, 4),
+              scope: card.scope === 'business' ? 'business' : 'personal',
+              color: String(card.color || '#0ea5e9')
+            };
+            state.cards.push(created);
+            persistState('api:cards.add');
+            render();
+            return created;
+          }
+        },
+        ai: {
+          ask: async (prompt) => {
+            try {
+              const reply = await callConfiguredAI(prompt);
+              return { ok: true, reply };
+            } catch (err) {
+              return { ok: false, error: err && err.message ? err.message : String(err) };
+            }
+          }
+        },
+        sync: {
+          push: async () => {
+            const url = (apiConfig.webhookUrl || '').trim();
+            if (!url) throw new Error('No endpoint URL configured');
+            const headers = { 'Content-Type': 'application/json' };
+            if (apiConfig.webhookToken) {
+              headers['Authorization'] = `Bearer ${apiConfig.webhookToken}`;
+              headers['x-api-key'] = apiConfig.webhookToken;
+            }
+            const res = await fetch(url, {
+              method: 'PUT',
+              headers,
+              body: JSON.stringify({ state, summary: buildSummaryData(), updatedAt: new Date().toISOString() })
+            });
+            if (!res.ok) throw new Error(`Sync push failed (HTTP ${res.status})`);
+            return res.json().catch(() => ({ ok: true }));
+          },
+          pull: async () => {
+            const url = (apiConfig.webhookUrl || '').trim();
+            if (!url) throw new Error('No endpoint URL configured');
+            const headers = {};
+            if (apiConfig.webhookToken) {
+              headers['Authorization'] = `Bearer ${apiConfig.webhookToken}`;
+              headers['x-api-key'] = apiConfig.webhookToken;
+            }
+            const res = await fetch(url, { method: 'GET', headers });
+            if (!res.ok) throw new Error(`Sync pull failed (HTTP ${res.status})`);
+            const data = await res.json();
+            const incoming = data && data.state ? data.state : data;
+            if (incoming && Array.isArray(incoming.outgoings)) {
+              state = incoming;
+              persistState('api:sync.pull');
+              render();
+              return true;
+            }
+            throw new Error('Remote payload did not contain valid SteadyFlow state');
+          }
+        },
+        events: {
+          on: (evt, fn) => {
+            if (apiListeners[evt] && typeof fn === 'function') apiListeners[evt].add(fn);
+          },
+          off: (evt, fn) => {
+            if (apiListeners[evt]) apiListeners[evt].delete(fn);
+          }
+        }
+      };
+
+      // postMessage Bridge for external scripts, browser extensions, or wrapper UIs
+      window.addEventListener('message', async (event) => {
+        const msg = event.data;
+        if (!msg || msg.source !== 'steadyflow-client' || !msg.action) return;
+        const reply = (ok, result, error) => {
+          if (event.source && typeof event.source.postMessage === 'function') {
+            event.source.postMessage({ source: 'steadyflow-host', requestId: msg.requestId || null, ok, result, error }, '*');
+          }
+        };
+        try {
+          const api = window.SteadyFlowAPI;
+          const p = msg.payload || {};
+          switch (msg.action) {
+            case 'getSummary': return reply(true, api.getSummary());
+            case 'exportContextForAI': return reply(true, api.exportContextForAI(p));
+            case 'outgoings.list': return reply(true, api.outgoings.list(p));
+            case 'outgoings.add': return reply(true, api.outgoings.add(p));
+            case 'outgoings.update': return reply(true, api.outgoings.update(p.id, p.patch || {}));
+            case 'outgoings.markPaid': return reply(true, api.outgoings.markPaid(p.id, p.paid));
+            case 'outgoings.setTier': return reply(true, api.outgoings.setTier(p.id, p.tier));
+            case 'investments.list': return reply(true, api.investments.list(p));
+            case 'investments.add': return reply(true, api.investments.add(p));
+            case 'investments.prioritize': return reply(true, api.investments.prioritize(p.id, p.priority, p.order));
+            case 'ai.ask': return reply(true, await api.ai.ask(p.prompt || ''));
+            default: return reply(false, null, 'Unknown SteadyFlowAPI action: ' + msg.action);
+          }
+        } catch (err) {
+          reply(false, null, err && err.message ? err.message : String(err));
+        }
+      });
+
+      // =========================================================================
+      // Modal: API & AI Integration Hub
+      // =========================================================================
+      const openApiModal = () => {
+        let activeApiTab = 'ai'; // 'ai' | 'sync' | 'docs'
+
+        const renderApiModal = (panel) => {
+          const tabCls = (id) =>
+            activeApiTab === id
+              ? 'text-xs font-semibold px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer'
+              : 'text-xs font-medium px-3 py-1.5 rounded-lg text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer';
+
+          panel.innerHTML = `
+            <div class="flex items-center justify-between pb-3 border-b border-[var(--border)]">
+              <div>
+                <h2 class="text-base font-semibold">API &amp; AI Integration</h2>
+                <p class="text-xs text-[var(--muted-foreground)]">Connect an AI assistant, sync to a backend/webhook, or use <code class="font-mono">window.SteadyFlowAPI</code>.</p>
+              </div>
+              <button id="m-close" type="button" class="p-1.5 rounded-lg hover:bg-[var(--secondary)] cursor-pointer">${ICONS.x}</button>
+            </div>
+
+            <div class="inline-flex p-1 rounded-xl surface-muted border border-[var(--border)] gap-1">
+              <button type="button" data-api-tab="ai" class="${tabCls('ai')}">AI Provider &amp; Ask</button>
+              <button type="button" data-api-tab="sync" class="${tabCls('sync')}">REST Sync &amp; Webhook</button>
+              <button type="button" data-api-tab="docs" class="${tabCls('docs')}">Client API Spec</button>
+            </div>
+
+            ${
+              activeApiTab === 'ai'
+                ? `<div class="space-y-4">
+                    <!-- Quick No-Key Copy for Any AI -->
+                    <div class="p-3.5 rounded-xl surface-muted border border-[var(--border)] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                      <div class="space-y-0.5">
+                        <div class="text-xs font-semibold">Instant AI Context (No API Key Needed)</div>
+                        <p class="text-xs text-[var(--muted-foreground)]">Copies a clean, password-redacted snapshot of your bills, tiers &amp; priorities to paste into any AI chat.</p>
+                      </div>
+                      <button id="btn-copy-ai-ctx" type="button" class="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-lg bg-[var(--card)] border border-[var(--border)] hover:bg-[var(--secondary)] shrink-0 cursor-pointer">
+                        ${ICONS.copy} Copy Safe Snapshot
+                      </button>
+                    </div>
+
+                    <!-- Provider & API Key Setup -->
+                    <form id="api-ai-form" class="p-3.5 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-3">
+                      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label class="block text-xs font-medium mb-1" for="api-provider">AI Provider</label>
+                          <select id="api-provider" class="w-full rounded-lg px-2.5 py-2 text-xs font-medium">
+                            <option value="proxy" ${apiConfig.provider === 'proxy' ? 'selected' : ''}>Local Backend Proxy (server.mjs)</option>
+                            <option value="openai" ${apiConfig.provider === 'openai' ? 'selected' : ''}>OpenAI / OpenAI-Compatible</option>
+                            <option value="gemini" ${apiConfig.provider === 'gemini' ? 'selected' : ''}>Google Gemini</option>
+                            <option value="anthropic" ${apiConfig.provider === 'anthropic' ? 'selected' : ''}>Anthropic Claude</option>
+                            <option value="ollama" ${apiConfig.provider === 'ollama' ? 'selected' : ''}>Local Ollama (No key needed)</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label class="block text-xs font-medium mb-1" for="api-model">Model</label>
+                          <input id="api-model" type="text" value="${esc(apiConfig.model)}" placeholder="e.g. gpt-4o-mini, gemini-2.5-flash" class="w-full rounded-lg px-2.5 py-2 text-xs font-mono" />
+                        </div>
+                        <div class="sm:col-span-2">
+                          <label class="block text-xs font-medium mb-1" for="api-endpoint">API Endpoint URL</label>
+                          <input id="api-endpoint" type="text" value="${esc(apiConfig.endpoint)}" class="w-full rounded-lg px-2.5 py-2 text-xs font-mono" />
+                        </div>
+                        <div class="sm:col-span-2">
+                          <div class="flex items-center justify-between mb-1">
+                            <label class="text-xs font-medium" for="api-key">API Key (or Backend Token)</label>
+                            ${
+                              apiConfig.apiKey
+                                ? `<button id="btn-clear-apikey" type="button" class="text-xs text-[var(--error)] hover:underline cursor-pointer">Clear Key</button>`
+                                : ''
+                            }
+                          </div>
+                          <input id="api-key" type="password" value="${esc(apiConfig.apiKey)}" placeholder="sk-... / AIza... (kept in browser only, never in JSON backups)" class="w-full rounded-lg px-2.5 py-2 text-xs font-mono" />
+                        </div>
+                      </div>
+
+                      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1 text-xs">
+                        <div class="space-y-1">
+                          <label class="flex items-center gap-2 cursor-pointer">
+                            <input id="api-redact" type="checkbox" ${apiConfig.redactLogins ? 'checked' : ''} class="rounded" />
+                            <span>Redact shop login details before sending to AI</span>
+                          </label>
+                          <label class="flex items-center gap-2 cursor-pointer text-[var(--muted-foreground)]">
+                            <input id="api-remember" type="checkbox" ${apiConfig.rememberKey ? 'checked' : ''} class="rounded" />
+                            <span>Remember API key in this browser (uncheck for session-only)</span>
+                          </label>
+                        </div>
+                        <button type="submit" class="text-xs font-semibold px-3.5 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 shrink-0 cursor-pointer">Save AI Config</button>
+                      </div>
+                    </form>
+
+                    <!-- Ask AI Sandbox -->
+                    <div class="p-3.5 rounded-xl surface-muted border border-[var(--border)] space-y-2.5">
+                      <div class="text-xs font-semibold flex items-center gap-1.5">${ICONS.sparkles} Ask Your Budget AI</div>
+                      <div class="flex flex-wrap gap-1.5">
+                        <button type="button" data-ai-preset="How much can I save monthly if I pause Wants and move flexible subs to their Floor tier?" class="text-xs px-2.5 py-1 rounded-md bg-[var(--card)] border border-[var(--border)] hover:bg-[var(--secondary)] cursor-pointer">Trim to Non-Neg</button>
+                        <button type="button" data-ai-preset="Which Business and Personal investments should I fund next based on my priority queue?" class="text-xs px-2.5 py-1 rounded-md bg-[var(--card)] border border-[var(--border)] hover:bg-[var(--secondary)] cursor-pointer">Next Buy Priority</button>
+                        <button type="button" data-ai-preset="Break down my Auto-Pay cards vs Manual monthly bills clearly." class="text-xs px-2.5 py-1 rounded-md bg-[var(--card)] border border-[var(--border)] hover:bg-[var(--secondary)] cursor-pointer">Card vs Manual</button>
+                      </div>
+                      <div class="flex gap-2">
+                        <input id="ai-prompt-input" type="text" placeholder="Ask anything about your outgoings, tiers, or buy queue..." class="flex-1 rounded-lg px-3 py-2 text-xs" />
+                        <button id="btn-ask-ai" type="button" class="inline-flex items-center gap-1.5 text-xs font-semibold px-3.5 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 shrink-0 cursor-pointer">
+                          ${ICONS.send} Ask
+                        </button>
+                      </div>
+                      <div id="ai-response-box" class="hidden p-3 rounded-lg bg-[var(--card)] border border-[var(--border)] text-xs whitespace-pre-wrap leading-relaxed"></div>
+                    </div>
+                  </div>`
+                : activeApiTab === 'sync'
+                  ? `<div class="space-y-4">
+                      <form id="api-sync-form" class="p-3.5 rounded-xl surface-muted border border-[var(--border)] space-y-3 text-xs">
+                        <div class="font-semibold text-[var(--foreground)]">REST API / Webhook Endpoint</div>
+                        <p class="text-[var(--muted-foreground)]">Sync your planner with the included local <code class="font-mono">server.mjs</code> backend, n8n, Make, or your own API endpoint.</p>
+                        <div>
+                          <label class="block font-medium mb-1" for="sync-url">Endpoint URL</label>
+                          <input id="sync-url" type="text" value="${esc(apiConfig.webhookUrl)}" placeholder="/api/data or https://..." class="w-full rounded-lg px-3 py-2 text-xs font-mono" />
+                        </div>
+                        <div>
+                          <label class="block font-medium mb-1" for="sync-token">API Key / Bearer Token (optional)</label>
+                          <input id="sync-token" type="password" value="${esc(apiConfig.webhookToken)}" placeholder="Sent in Authorization &amp; x-api-key headers" class="w-full rounded-lg px-3 py-2 text-xs font-mono" />
+                        </div>
+                        <label class="flex items-center gap-2 cursor-pointer">
+                          <input id="sync-auto" type="checkbox" ${apiConfig.autoSync ? 'checked' : ''} />
+                          <span>Auto-push changes to endpoint whenever I edit items</span>
+                        </label>
+                        <div class="flex flex-wrap items-center gap-2 pt-1">
+                          <button type="submit" class="px-3.5 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold hover:opacity-90 cursor-pointer">Save Sync Settings</button>
+                          <button id="btn-sync-push" type="button" class="px-3.5 py-2 rounded-lg bg-[var(--card)] border border-[var(--border)] font-medium hover:bg-[var(--secondary)] cursor-pointer">Push Snapshot (PUT)</button>
+                          <button id="btn-sync-pull" type="button" class="px-3.5 py-2 rounded-lg bg-[var(--card)] border border-[var(--border)] font-medium hover:bg-[var(--secondary)] cursor-pointer">Pull State (GET)</button>
+                        </div>
+                      </form>
+                    </div>`
+                  : `<div class="space-y-3 text-xs">
+                      <div class="p-3.5 rounded-xl surface-muted border border-[var(--border)] space-y-2">
+                        <div class="font-semibold">Programmatic JavaScript API (<code class="font-mono">window.SteadyFlowAPI</code>)</div>
+                        <pre class="p-3 rounded-lg bg-[var(--background)] border border-[var(--border)] font-mono overflow-x-auto leading-relaxed">// Read live totals &amp; card allocations
+SteadyFlowAPI.getSummary()
+
+// Get token-efficient, password-redacted AI snapshot
+SteadyFlowAPI.exportContextForAI()
+
+// Add or update outgoings &amp; investments
+SteadyFlowAPI.outgoings.add({ name: 'Notion', scope: 'business', necessity: 'need', currentAmount: 10, payMode: 'auto', cardId: 'card_starling' })
+SteadyFlowAPI.outgoings.setTier('sub_google', 'floor')
+SteadyFlowAPI.investments.prioritize('inv_headphones', 'ideal', 1)
+
+// Subscribe to live state changes
+SteadyFlowAPI.events.on('change', ({ reason, state }) =&gt; console.log(reason, state))</pre>
+                      </div>
+                      <div class="p-3.5 rounded-xl surface-muted border border-[var(--border)] space-y-2">
+                        <div class="font-semibold">Companion REST Server (<code class="font-mono">costs-planner/server.mjs</code>)</div>
+                        <pre class="p-3 rounded-lg bg-[var(--background)] border border-[var(--border)] font-mono overflow-x-auto leading-relaxed">GET  /api/health       -> Server &amp; AI readiness check
+GET  /api/summary      -> Totals, cards &amp; priorities JSON
+GET  /api/data         -> Full planner state
+PUT  /api/data         -> Save full planner state
+POST /api/ai/chat      -> Server-side AI proxy (keeps API keys in .env)</pre>
+                      </div>
+                    </div>`
+            }
+          `;
+
+          panel.querySelector('#m-close').addEventListener('click', closeModal);
+          panel.querySelectorAll('[data-api-tab]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              activeApiTab = btn.dataset.apiTab;
+              renderApiModal(panel);
+            });
+          });
+
+          if (activeApiTab === 'ai') {
+            const provEl = panel.querySelector('#api-provider');
+            const modelEl = panel.querySelector('#api-model');
+            const endEl = panel.querySelector('#api-endpoint');
+            provEl.addEventListener('change', () => {
+              const def = PROVIDER_DEFAULTS[provEl.value];
+              if (def) {
+                endEl.value = def.endpoint;
+                modelEl.value = def.model;
+              }
+            });
+
+            panel.querySelector('#btn-copy-ai-ctx').addEventListener('click', () => {
+              const ctx = exportContextForAI({ includeLogins: false });
+              const promptTxt =
+                'Here is my current Business & Personal Costs + Investment Priority snapshot (passwords redacted):\n\n' +
+                JSON.stringify(ctx, null, 2);
+              copyText(promptTxt, 'Safe AI snapshot');
+            });
+
+            const clearKeyBtn = panel.querySelector('#btn-clear-apikey');
+            if (clearKeyBtn) {
+              clearKeyBtn.addEventListener('click', () => {
+                apiConfig.apiKey = '';
+                apiConfig.rememberKey = false;
+                persistApiConfig();
+                render();
+                renderApiModal(panel);
+                showToast('API key cleared');
+              });
+            }
+
+            panel.querySelector('#api-ai-form').addEventListener('submit', (e) => {
+              e.preventDefault();
+              apiConfig.provider = provEl.value;
+              apiConfig.model = modelEl.value.trim();
+              apiConfig.endpoint = endEl.value.trim();
+              apiConfig.apiKey = panel.querySelector('#api-key').value.trim();
+              apiConfig.redactLogins = panel.querySelector('#api-redact').checked;
+              apiConfig.rememberKey = panel.querySelector('#api-remember').checked;
+              persistApiConfig();
+              render();
+              showToast('AI config saved');
+            });
+
+            const promptInput = panel.querySelector('#ai-prompt-input');
+            const respBox = panel.querySelector('#ai-response-box');
+            panel.querySelectorAll('[data-ai-preset]').forEach((btn) => {
+              btn.addEventListener('click', () => {
+                promptInput.value = btn.dataset.aiPreset;
+              });
+            });
+
+            panel.querySelector('#btn-ask-ai').addEventListener('click', async () => {
+              const q = promptInput.value.trim();
+              if (!q) return;
+              // Sync unsaved form inputs first
+              apiConfig.provider = provEl.value;
+              apiConfig.model = modelEl.value.trim();
+              apiConfig.endpoint = endEl.value.trim();
+              apiConfig.apiKey = panel.querySelector('#api-key').value.trim();
+              apiConfig.redactLogins = panel.querySelector('#api-redact').checked;
+
+              respBox.classList.remove('hidden');
+              respBox.textContent = 'Thinking...';
+              const res = await window.SteadyFlowAPI.ai.ask(q);
+              if (res.ok) {
+                respBox.textContent = res.reply;
+              } else {
+                respBox.textContent =
+                  `Could not reach AI endpoint (${res.error}).\n\nTip: If you are using this inside a restricted preview sandbox, either run the local server (node server.mjs) or click "Copy Safe Snapshot" above to paste directly into ChatGPT, Claude, or Gemini.`;
+              }
+            });
+          } else if (activeApiTab === 'sync') {
+            panel.querySelector('#api-sync-form').addEventListener('submit', (e) => {
+              e.preventDefault();
+              apiConfig.webhookUrl = panel.querySelector('#sync-url').value.trim();
+              apiConfig.webhookToken = panel.querySelector('#sync-token').value.trim();
+              apiConfig.autoSync = panel.querySelector('#sync-auto').checked;
+              persistApiConfig();
+              render();
+              showToast('Sync settings saved');
+            });
+            panel.querySelector('#btn-sync-push').addEventListener('click', async () => {
+              apiConfig.webhookUrl = panel.querySelector('#sync-url').value.trim();
+              apiConfig.webhookToken = panel.querySelector('#sync-token').value.trim();
+              try {
+                await window.SteadyFlowAPI.sync.push();
+                showToast('Snapshot pushed to endpoint');
+              } catch (err) {
+                showToast(err.message || 'Push failed');
+              }
+            });
+            panel.querySelector('#btn-sync-pull').addEventListener('click', async () => {
+              apiConfig.webhookUrl = panel.querySelector('#sync-url').value.trim();
+              apiConfig.webhookToken = panel.querySelector('#sync-token').value.trim();
+              try {
+                await window.SteadyFlowAPI.sync.pull();
+                closeModal();
+                showToast('State pulled from endpoint');
+              } catch (err) {
+                showToast(err.message || 'Pull failed');
+              }
+            });
+          }
+        };
+
+        openModal('', { onMount: renderApiModal });
+      };
+
+      // =========================================================================
+      // Main Render & Global Event Binding
+      // =========================================================================
+      const render = () => {
+        renderChrome();
+        const main = document.getElementById('main-content');
+        if (state.activeTab === 'outgoings') {
+          renderOutgoingsTab(main);
+        } else {
+          renderInvestmentsTab(main);
+        }
+      };
+
+      document.getElementById('tab-outgoings').addEventListener('click', () => {
+        state.activeTab = 'outgoings';
+        persistState();
+        render();
+      });
+
+      document.getElementById('tab-investments').addEventListener('click', () => {
+        state.activeTab = 'investments';
+        persistState();
+        render();
+      });
+
+      document.getElementById('currency-select').addEventListener('change', (e) => {
+        state.currency = e.target.value;
+        persistState();
+        render();
+      });
+
+      document.getElementById('btn-open-cards').addEventListener('click', openCardsModal);
+      document.getElementById('btn-open-backup').addEventListener('click', openBackupModal);
+      document.getElementById('btn-open-api').addEventListener('click', openApiModal);
+      document.getElementById('btn-primary-add').addEventListener('click', () => {
+        if (state.activeTab === 'outgoings') openOutgoingModal();
+        else openInvestmentModal();
+      });
+
+      // Boot
+      ensureSampleQuote().then(() => {
+        persistState();
+        render();
+      });
+    })();
+  </script>
+</body>
+</html>
